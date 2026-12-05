@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import dev.genesshoan.fitnesstrackerapi.exercise.infrastructure.web.ExerciseMapper;
 import dev.genesshoan.fitnesstrackerapi.workout.domain.SessionExercise;
+import dev.genesshoan.fitnesstrackerapi.workout.dto.PersonalRecordResponse;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.SessionExerciseAddedResponse;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.SessionExercisePosition;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.SessionExerciseResponse;
@@ -23,11 +24,18 @@ import org.mapstruct.Named;
 public interface SessionExerciseMapper {
 
     SessionExerciseResponse toSessionExerciseResponse(
-            SessionExercise sessionExercise, @Context Map<UUID, List<UnlockedAchievement>> achievementsBySetId);
+            SessionExercise sessionExercise,
+            @Context Map<UUID, List<UnlockedAchievement>> achievementsBySetId,
+            @Context Map<UUID, List<PersonalRecordResponse>> personalRecordsBySetId);
+
+    default SessionExerciseResponse toSessionExerciseResponse(
+            SessionExercise sessionExercise, Map<UUID, List<UnlockedAchievement>> achievementsBySetId) {
+        return toSessionExerciseResponse(sessionExercise, achievementsBySetId, Map.of());
+    }
 
     @Named("withoutAchievements")
     default SessionExerciseResponse toResponseWithoutAchievements(SessionExercise sessionExercise) {
-        return toSessionExerciseResponse(sessionExercise, Map.of());
+        return toSessionExerciseResponse(sessionExercise, Map.of(), Map.of());
     }
 
     @Mapping(source = "id", target = "exerciseId")

@@ -29,7 +29,22 @@ public record SessionSetResponse(
         boolean completed,
 
         @Schema(description = "Achievements unlocked by the event that produced this response")
-        List<UnlockedAchievement> achievements) {
+        List<UnlockedAchievement> achievements,
+
+        @Schema(description = "Personal records established by this set")
+        List<PersonalRecordResponse> personalRecords) {
+
+    public SessionSetResponse(
+            UUID id,
+            int setNumber,
+            Integer reps,
+            Double weightKg,
+            Integer durationSeconds,
+            Double distanceKm,
+            boolean completed,
+            List<UnlockedAchievement> achievements) {
+        this(id, setNumber, reps, weightKg, durationSeconds, distanceKm, completed, achievements, List.of());
+    }
 
     /** Converts the response metrics to the common metric value object. */
     public ExerciseMetrics toExerciseMetrics() {
