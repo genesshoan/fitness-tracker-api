@@ -25,6 +25,31 @@ class TrainingSetRepositoryTest extends AbstractPostgresTest {
     private TestEntityFactory testEntityFactory;
 
     @Test
+    @DisplayName("Should detect a completed set with a later completion time")
+    void hasCompletedSetsAfter_ShouldCheckTheSetCompletionTime() {
+        var user = testEntityFactory.createAndPersistUser();
+        var exercise = testEntityFactory.createAndPersistExercise();
+        Instant sessionStartedAt = Instant.parse("2026-10-01T10:00:00Z");
+        var session = testEntityFactory.createAndPersistWorkoutSession(
+                WorkoutSessionBuilder.aWorkoutSession(testEntityFactory.faker())
+                        .forUser(user)
+                        .withStatus(SessionStatus.IN_PROGRESS)
+                        .withStartedAt(sessionStartedAt));
+        var sessionExercise = testEntityFactory.createAndPersistSessionExercise(session, exercise);
+        Instant earlierCompletion = sessionStartedAt.plusSeconds(600);
+        Instant laterCompletion = sessionStartedAt.plusSeconds(1200);
+        testEntityFactory.createAndPersistSessionSet(SessionSetBuilder.aSessionSet(testEntityFactory.faker())
+                .forSessionExercise(sessionExercise)
+                .withCompleted(true)
+                .withCompletedAt(laterCompletion));
+
+        assertThat(trainingSetRepository.hasCompletedSetsAfter(user.getId(), exercise.getId(), earlierCompletion))
+                .isTrue();
+        assertThat(trainingSetRepository.hasCompletedSetsAfter(user.getId(), exercise.getId(), laterCompletion))
+                .isFalse();
+    }
+
+    @Test
     @DisplayName("Should order completed sets by their completion timestamps")
     void findCompletedSetsOfExercise_ShouldOrderBySetCompletionTime() {
         // Given

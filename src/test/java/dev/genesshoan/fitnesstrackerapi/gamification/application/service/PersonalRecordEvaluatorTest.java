@@ -136,6 +136,165 @@ class PersonalRecordEvaluatorTest {
     }
 
     @Test
+    @DisplayName("Should save the set completion time in personal record history")
+    void evaluateSets_ShouldUseSetCompletionTimeForHistory() {
+        UUID userId = UUID.randomUUID();
+        UUID exerciseId = UUID.randomUUID();
+        UUID setId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        Instant completedAt = PERFORMED_AT.plusSeconds(1200);
+        TrainingSetProjection set = new TrainingSetProjection(
+                setId, exerciseId, sessionId, 10, 100.0, null, null, completedAt, PERFORMED_AT);
+
+        when(achievementDefinitionRepository.findByRuleTypeAndActiveTrue(RuleType.PERSONAL_RECORD))
+                .thenReturn(List.of());
+        when(achievementStateLoader.load(eq(userId), any())).thenReturn(Map.of());
+        when(personalRecordRepository.findByUserIdAndExerciseIdIn(eq(userId), any()))
+                .thenReturn(List.of());
+
+        personalRecordEvaluator.evaluateSets(userId, List.of(set));
+
+        ArgumentCaptor<PersonalRecordHistory> historyCaptor = ArgumentCaptor.forClass(PersonalRecordHistory.class);
+        verify(personalRecordHistoryRepository, org.mockito.Mockito.atLeastOnce())
+                .save(historyCaptor.capture());
+        assertThat(historyCaptor.getAllValues())
+                .extracting(PersonalRecordHistory::getAchievedAt)
+                .containsOnly(completedAt);
+    }
+
+    @Test
+    @DisplayName("Should fall back to the session time for legacy sets without a completion time")
+    void evaluateSets_ShouldUsePerformedTimeWhenCompletionTimeIsMissing() {
+        UUID userId = UUID.randomUUID();
+        UUID exerciseId = UUID.randomUUID();
+        TrainingSetProjection set = new TrainingSetProjection(
+                UUID.randomUUID(), exerciseId, UUID.randomUUID(), 10, 100.0, null, null, null, PERFORMED_AT);
+
+        when(achievementDefinitionRepository.findByRuleTypeAndActiveTrue(RuleType.PERSONAL_RECORD))
+                .thenReturn(List.of());
+        when(achievementStateLoader.load(eq(userId), any())).thenReturn(Map.of());
+        when(personalRecordRepository.findByUserIdAndExerciseIdIn(eq(userId), any()))
+                .thenReturn(List.of());
+
+        personalRecordEvaluator.evaluateSets(userId, List.of(set));
+
+        ArgumentCaptor<PersonalRecordHistory> historyCaptor = ArgumentCaptor.forClass(PersonalRecordHistory.class);
+        verify(personalRecordHistoryRepository, org.mockito.Mockito.atLeastOnce())
+                .save(historyCaptor.capture());
+        assertThat(historyCaptor.getAllValues())
+                .extracting(PersonalRecordHistory::getAchievedAt)
+                .containsOnly(PERFORMED_AT);
+    }
+
+    @Test
+    @DisplayName("Should rebuild history when a set is evaluated after a later completion")
+    void evaluateSets_ShouldRebuildHistoryForOutOfOrderCompletion() {
+        UUID userId = UUID.randomUUID();
+        UUID exerciseId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        UUID earlierSetId = UUID.randomUUID();
+        UUID laterSetId = UUID.randomUUID();
+        Instant earlierCompletion = PERFORMED_AT.plusSeconds(600);
+        Instant laterCompletion = PERFORMED_AT.plusSeconds(1200);
+        TrainingSetProjection earlierSet = new TrainingSetProjection(
+                earlierSetId, exerciseId, sessionId, 10, 100.0, null, null, earlierCompletion, PERFORMED_AT);
+        TrainingSetProjection laterSet = new TrainingSetProjection(
+                laterSetId, exerciseId, sessionId, 10, 110.0, null, null, laterCompletion, PERFORMED_AT);
+        AchievementDefinition definition =
+                recordDefinition("PR_MAX_WEIGHT_PER_EXERCISE", AchievementScope.PER_EXERCISE);
+
+        when(trainingSetRepository.hasCompletedSetsAfter(userId, exerciseId, earlierCompletion))
+                .thenReturn(true);
+        when(trainingSetRepository.findCompletedSetsOfExercise(userId, exerciseId))
+                .thenReturn(List.of(earlierSet, laterSet));
+        when(achievementDefinitionRepository.findByRuleTypeAndActiveTrue(RuleType.PERSONAL_RECORD))
+                .thenReturn(List.of(definition));
+        when(achievementStateLoader.load(eq(userId), any())).thenReturn(Map.of());
+        when(personalRecordRepository.findByUserIdAndExerciseIdIn(eq(userId), any()))
+                .thenReturn(List.of());
+
+        List<UnlockedAchievementResult> unlocked = personalRecordEvaluator.evaluateSets(userId, List.of(earlierSet));
+
+        verify(personalRecordRepository).deleteByUserIdAndExerciseId(userId, exerciseId);
+        verify(personalRecordHistoryRepository).deleteByUserIdAndExerciseId(userId, exerciseId);
+        ArgumentCaptor<PersonalRecordHistory> historyCaptor = ArgumentCaptor.forClass(PersonalRecordHistory.class);
+        verify(personalRecordHistoryRepository, org.mockito.Mockito.atLeastOnce())
+                .save(historyCaptor.capture());
+        assertThat(historyCaptor.getAllValues())
+                .filteredOn(history -> history.getMetric() == PersonalRecordMetric.MAX_WEIGHT)
+                .extracting(PersonalRecordHistory::getSetId)
+                .containsExactly(earlierSetId, laterSetId);
+        assertThat(historyCaptor.getAllValues())
+                .filteredOn(history -> history.getMetric() == PersonalRecordMetric.MAX_WEIGHT)
+                .extracting(PersonalRecordHistory::getAchievedAt)
+                .containsExactly(earlierCompletion, laterCompletion);
+        assertThat(unlocked).extracting(UnlockedAchievementResult::code).containsExactly("PR_MAX_WEIGHT_PER_EXERCISE");
+        verify(userAchievementRepository)
+                .upsert(
+                        any(UUID.class),
+                        eq(userId),
+                        eq(definition.getId()),
+                        eq(exerciseId),
+                        isNull(),
+                        eq(true),
+                        eq(earlierCompletion),
+                        eq(sessionId),
+                        eq(earlierSetId));
+    }
+
+    @Test
+    @DisplayName("Should move an existing achievement to the earlier chronological record")
+    void evaluateSets_ShouldCorrectExistingAchievementAfterOutOfOrderCompletion() {
+        UUID userId = UUID.randomUUID();
+        UUID exerciseId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        UUID earlierSetId = UUID.randomUUID();
+        UUID laterSetId = UUID.randomUUID();
+        Instant earlierCompletion = PERFORMED_AT.plusSeconds(600);
+        Instant laterCompletion = PERFORMED_AT.plusSeconds(1200);
+        TrainingSetProjection earlierSet = new TrainingSetProjection(
+                earlierSetId, exerciseId, sessionId, 10, 100.0, null, null, earlierCompletion, PERFORMED_AT);
+        TrainingSetProjection laterSet = new TrainingSetProjection(
+                laterSetId, exerciseId, sessionId, 10, 110.0, null, null, laterCompletion, PERFORMED_AT);
+        AchievementDefinition definition =
+                recordDefinition("PR_MAX_WEIGHT_PER_EXERCISE", AchievementScope.PER_EXERCISE);
+        UserAchievement alreadyUnlocked = UserAchievement.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .definition(definition)
+                .exerciseId(exerciseId)
+                .unlocked(true)
+                .unlockedAt(laterCompletion)
+                .build();
+
+        when(trainingSetRepository.hasCompletedSetsAfter(userId, exerciseId, earlierCompletion))
+                .thenReturn(true);
+        when(trainingSetRepository.findCompletedSetsOfExercise(userId, exerciseId))
+                .thenReturn(List.of(earlierSet, laterSet));
+        when(achievementDefinitionRepository.findByRuleTypeAndActiveTrue(RuleType.PERSONAL_RECORD))
+                .thenReturn(List.of(definition));
+        when(achievementStateLoader.load(eq(userId), any()))
+                .thenReturn(Map.of(new AchievementKey(definition.getId(), exerciseId), alreadyUnlocked));
+        when(personalRecordRepository.findByUserIdAndExerciseIdIn(eq(userId), any()))
+                .thenReturn(List.of());
+
+        List<UnlockedAchievementResult> unlocked = personalRecordEvaluator.evaluateSets(userId, List.of(earlierSet));
+
+        assertThat(unlocked).isEmpty();
+        verify(userAchievementRepository)
+                .upsert(
+                        eq(alreadyUnlocked.getId()),
+                        eq(userId),
+                        eq(definition.getId()),
+                        eq(exerciseId),
+                        isNull(),
+                        eq(true),
+                        eq(earlierCompletion),
+                        eq(sessionId),
+                        eq(earlierSetId));
+    }
+
+    @Test
     @DisplayName("Should lock the user before loading or deleting records during a refresh")
     void refreshExerciseRecords_ShouldLockBeforeLoadingSetsAndDeletingRecords() {
         UUID userId = UUID.randomUUID();

@@ -3,6 +3,7 @@ package dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -93,6 +94,38 @@ public class TrainingSetRepository {
 
         return jdbcTemplate.query(sql, params, TrainingSetRepository::mapRow).stream()
                 .findFirst();
+    }
+
+    /**
+     * Checks whether an exercise has a completed set later than the given
+     * completion time.
+     *
+     * @param userId the owner of the session
+     * @param exerciseId the exercise to check
+     * @param completedAt the completion time to compare against
+     * @return whether a later completed set exists
+     */
+    public boolean hasCompletedSetsAfter(UUID userId, UUID exerciseId, Instant completedAt) {
+
+        String sql = """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM session_sets ss
+                    JOIN session_exercises se ON ss.session_exercise_id = se.id
+                    JOIN workout_sessions ws ON se.session_id = ws.id
+                    WHERE se.exercise_id = :exerciseId
+                        AND ws.user_id = :userId
+                        AND ss.completed = true
+                        AND COALESCE(ss.completed_at, ss.updated_at, ws.completed_at, ws.started_at) > :completedAt
+                )
+                """;
+
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("userId", userId)
+                .addValue("exerciseId", exerciseId)
+                .addValue("completedAt", Timestamp.from(completedAt));
+
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(sql, params, Boolean.class));
     }
 
     /**
