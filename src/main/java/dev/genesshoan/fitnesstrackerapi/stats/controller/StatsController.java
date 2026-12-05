@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import dev.genesshoan.fitnesstrackerapi.common.annotation.CurrentUserId;
+import dev.genesshoan.fitnesstrackerapi.stats.dto.DashboardStats;
 import dev.genesshoan.fitnesstrackerapi.stats.dto.ExerciseProgressPoints;
 import dev.genesshoan.fitnesstrackerapi.stats.dto.MonthlyVolume;
 import dev.genesshoan.fitnesstrackerapi.stats.dto.MuscleIntensityResponse;
@@ -269,6 +270,14 @@ public class StatsController {
     }
 
     @Operation(
+            summary = "Get dashboard statistics",
+            description = "Get current-month and seven-day workout activity in the user's timezone")
+    @GetMapping("/dashboard")
+    public ResponseEntity<DashboardStats> getDashboardStats(@CurrentUserId UUID userId) {
+        return ResponseEntity.ok(statsService.getDashboardStats(userId, Instant.now()));
+    }
+
+    @Operation(
             summary = "Get exercise progression",
             description = "Get chronological performance points for an exercise in a date range")
     @ApiResponses({
@@ -377,5 +386,12 @@ public class StatsController {
                     @RequestParam
                     LocalDate to) {
         return ResponseEntity.ok(statsService.getMuscleIntensity(userId, from, to));
+    }
+
+    @Operation(summary = "Get muscle intensity for a workout session")
+    @GetMapping(value = "/muscle-intensity/session", params = "sessionId")
+    public ResponseEntity<MuscleIntensityResponse> getSessionMuscleIntensity(
+            @CurrentUserId UUID userId, @RequestParam UUID sessionId) {
+        return ResponseEntity.ok(statsService.getSessionMuscleIntensity(userId, sessionId));
     }
 }

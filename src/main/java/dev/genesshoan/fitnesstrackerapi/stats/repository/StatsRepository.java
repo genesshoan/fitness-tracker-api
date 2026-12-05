@@ -14,6 +14,7 @@ import dev.genesshoan.fitnesstrackerapi.common.domain.SessionStatus;
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.BodyRegion;
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.Category;
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.ImpactLevel;
+import dev.genesshoan.fitnesstrackerapi.stats.repository.projection.DashboardActivityProjection;
 import dev.genesshoan.fitnesstrackerapi.stats.repository.projection.ExerciseProgressProjection;
 import dev.genesshoan.fitnesstrackerapi.stats.repository.projection.MonthlyVolumeProjection;
 import dev.genesshoan.fitnesstrackerapi.stats.repository.projection.MuscleIntensityProjection;
@@ -33,6 +34,49 @@ import lombok.RequiredArgsConstructor;
 public class StatsRepository {
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
+
+    public long countCompletedSessionsInMonth(UUID userId, Instant from, Instant to) {
+        String sql = """
+                SELECT COUNT(*)
+                FROM workout_sessions
+                WHERE user_id = :userId
+                    AND status = :completedStatus
+                    AND completed_at >= :fromInstant
+                    AND completed_at < :toInstant
+                """;
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("userId", userId)
+                .addValue("completedStatus", SessionStatus.COMPLETED.name())
+                .addValue("fromInstant", Timestamp.from(from))
+                .addValue("toInstant", Timestamp.from(to));
+        Long count = jdbcTemplate.queryForObject(sql, params, Long.class);
+        return count == null ? 0 : count;
+    }
+
+    public List<DashboardActivityProjection> getCompletedSessionsByLocalDay(
+            UUID userId, Instant from, Instant to, String timezone) {
+        String sql = """
+                SELECT (completed_at AT TIME ZONE :timezone)::date AS activity_date, COUNT(*) AS workouts
+                FROM workout_sessions
+                WHERE user_id = :userId
+                    AND status = :completedStatus
+                    AND completed_at >= :fromInstant
+                    AND completed_at < :toInstant
+                GROUP BY activity_date
+                ORDER BY activity_date
+                """;
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("userId", userId)
+                .addValue("completedStatus", SessionStatus.COMPLETED.name())
+                .addValue("fromInstant", Timestamp.from(from))
+                .addValue("toInstant", Timestamp.from(to))
+                .addValue("timezone", timezone);
+        return jdbcTemplate.query(
+                sql,
+                params,
+                (rs, rowNum) -> new DashboardActivityProjection(
+                        rs.getObject("activity_date", java.sql.Date.class).toLocalDate(), rs.getLong("workouts")));
+    }
 
     /**
      * Loads distinct completed session timestamps before a boundary.
@@ -97,7 +141,12 @@ public class StatsRepository {
                     (SELECT COUNT(*) FROM completed_sets) AS total_sets,
                     (SELECT COALESCE(SUM(reps), 0) FROM completed_sets) AS total_reps,
                     (SELECT COALESCE(SUM(weight_kg * reps), 0) FROM completed_sets) AS total_volume_kg,
-                    (SELECT COALESCE(SUM(duration_seconds), 0) FROM completed_sets) AS total_training_seconds,
+                    (SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (completed_at - started_at))), 0)
+                        FROM workout_sessions
+                        WHERE user_id = :userId
+                            AND status = :completedStatus
+                            AND completed_at IS NOT NULL
+                            AND started_at IS NOT NULL) AS total_training_seconds,
                     (SELECT COALESCE(SUM(distance_km), 0) FROM completed_sets) AS total_distance_km,
                     (SELECT COUNT(DISTINCT exercise_id) FROM completed_sets) AS distinct_exercises
                 """;
@@ -504,6 +553,74 @@ public class StatsRepository {
                     impactLevel == null ? null : ImpactLevel.valueOf(impactLevel),
                     rs.getDouble("raw_stimulus"));
         });
+    }
+
+    public List<MuscleIntensityProjection> getSessionMuscleIntensity(UUID sessionId, UUID userId) {
+        String sql = """
+                WITH muscle_assets_aggregated AS (
+                    SELECT
+                        m.id AS muscle_id,
+                        MAX(ma.object_key) FILTER (WHERE ma.variant = 'MALE' AND ma.view = 'FRONT') AS front_object_key,
+                        MAX(ma.object_key) FILTER (WHERE ma.variant = 'MALE' AND ma.view = 'BACK') AS back_object_key
+                    FROM muscles m
+                    LEFT JOIN muscle_asset_mappings mam ON mam.muscle_id = m.id
+                    LEFT JOIN muscle_assets ma ON ma.id = mam.muscle_asset_id
+                    GROUP BY m.id
+                )
+                SELECT
+                    m.id AS muscle_id,
+                    m.name,
+                    m.slug,
+                    m.body_region,
+                    maa.front_object_key,
+                    maa.back_object_key,
+                    CASE MAX(
+                        CASE em.impact_level
+                            WHEN 'PRIMARY' THEN 10.0
+                            WHEN 'SECONDARY' THEN 6.0
+                            WHEN 'STABILIZER' THEN 3.0
+                            ELSE 0.0
+                        END
+                    )
+                        WHEN 10.0 THEN 'PRIMARY'
+                        WHEN 6.0 THEN 'SECONDARY'
+                        WHEN 3.0 THEN 'STABILIZER'
+                        ELSE 'STABILIZER'
+                    END AS impact_level,
+                    MAX(
+                        CASE em.impact_level
+                            WHEN 'PRIMARY' THEN 10.0
+                            WHEN 'SECONDARY' THEN 6.0
+                            WHEN 'STABILIZER' THEN 3.0
+                            ELSE 0.0
+                        END
+                    ) AS raw_stimulus
+                FROM session_exercises se
+                JOIN workout_sessions ws ON ws.id = se.session_id
+                JOIN exercise_muscles em ON em.exercise_id = se.exercise_id
+                JOIN muscles m ON m.id = em.muscle_id
+                LEFT JOIN muscle_assets_aggregated maa ON maa.muscle_id = m.id
+                WHERE se.session_id = :sessionId
+                    AND ws.user_id = :userId
+                GROUP BY m.id, m.name, m.slug, m.body_region, maa.front_object_key, maa.back_object_key
+                ORDER BY m.name ASC, m.id ASC
+                """;
+
+        MapSqlParameterSource params =
+                new MapSqlParameterSource().addValue("sessionId", sessionId).addValue("userId", userId);
+
+        return jdbcTemplate.query(
+                sql,
+                params,
+                (rs, rowNum) -> new MuscleIntensityProjection(
+                        (UUID) rs.getObject("muscle_id"),
+                        rs.getString("name"),
+                        rs.getString("slug"),
+                        BodyRegion.valueOf(rs.getString("body_region")),
+                        rs.getString("front_object_key"),
+                        rs.getString("back_object_key"),
+                        ImpactLevel.valueOf(rs.getString("impact_level")),
+                        rs.getDouble("raw_stimulus")));
     }
 
     private Integer toInteger(Object value) {

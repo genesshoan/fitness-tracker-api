@@ -121,9 +121,22 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
         assertThat(metrics.totalSets()).isEqualTo(3);
         assertThat(metrics.totalReps()).isEqualTo(23);
         assertThat(metrics.totalVolumeKg()).isEqualTo(1500.0);
-        assertThat(metrics.totalTrainingSeconds()).isEqualTo(60);
+        assertThat(metrics.totalTrainingSeconds()).isEqualTo(3600);
         assertThat(metrics.totalDistanceKm()).isEqualTo(2.5);
         assertThat(metrics.distinctExercises()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("Should scope training duration to the requested user")
+    void getTrainingMetrics_shouldNotIncludeAnotherUsersSessionDuration() {
+        User user = testEntityFactory.createAndPersistUser();
+        User otherUser = testEntityFactory.createAndPersistUser();
+        Instant startedAt = Instant.parse("2026-09-10T10:00:00Z");
+        persistCompletedSession(otherUser, startedAt, startedAt.plusSeconds(1800));
+
+        TrainingMetricsProjection metrics = statsRepository.getTrainingMetrics(user.getId());
+
+        assertThat(metrics.totalTrainingSeconds()).isZero();
     }
 
     @Test
