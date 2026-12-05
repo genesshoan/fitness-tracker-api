@@ -180,7 +180,7 @@ class WorkoutSessionServiceTest {
             when(workoutSessionRepository.findForUpdateWithExercises(sessionId, userId))
                     .thenReturn(Optional.of(session));
             when(exerciseQueryUseCase.findById(exerciseId)).thenReturn(Optional.of(exercise));
-            when(sessionExerciseMapper.toSessionExerciseAddedResponse(any(SessionExercise.class), any()))
+            when(sessionExerciseMapper.toSessionExerciseAddedResponse(any(SessionExercise.class), any(), anyMap()))
                     .thenReturn(response);
 
             SessionExerciseAddedResponse result = workoutSessionService.addNewSessionExercise(sessionId, userId, dto);
@@ -190,7 +190,7 @@ class WorkoutSessionServiceTest {
             ArgumentCaptor<List<SessionExercise>> shiftedCaptor = ArgumentCaptor.forClass(List.class);
 
             verify(sessionExerciseMapper)
-                    .toSessionExerciseAddedResponse(addedExerciseCaptor.capture(), shiftedCaptor.capture());
+                    .toSessionExerciseAddedResponse(addedExerciseCaptor.capture(), shiftedCaptor.capture(), anyMap());
 
             SessionExercise addedExercise = addedExerciseCaptor.getValue();
             List<SessionExercise> shiftedExercises = shiftedCaptor.getValue();
@@ -203,6 +203,9 @@ class WorkoutSessionServiceTest {
             assertThat(addedExercise.getPosition()).isEqualTo(2);
             assertThat(addedExercise.getNotes()).isEqualTo("notes");
             assertThat(addedExercise.getExercise()).isEqualTo(exercise);
+            verify(evaluateAchievementsUseCase)
+                    .onSetCompleted(
+                            userId, sessionId, addedExercise.getSets().get(0).getId());
             assertThat(addedExercise.getSets()).hasSize(1);
             assertThat(addedExercise.getSets().get(0).getSetNumber()).isEqualTo(1);
             assertThat(addedExercise.getSets().get(0).getReps()).isEqualTo(10);
@@ -355,7 +358,8 @@ class WorkoutSessionServiceTest {
             workoutSessionService.addNewSessionExercise(sessionId, userId, dto);
 
             ArgumentCaptor<SessionExercise> addedExerciseCaptor = ArgumentCaptor.forClass(SessionExercise.class);
-            verify(sessionExerciseMapper).toSessionExerciseAddedResponse(addedExerciseCaptor.capture(), any());
+            verify(sessionExerciseMapper)
+                    .toSessionExerciseAddedResponse(addedExerciseCaptor.capture(), any(), anyMap());
 
             assertThat(session.getExercises()).hasSize(2);
             assertThat(addedExerciseCaptor.getValue().getPosition()).isEqualTo(2);
@@ -691,6 +695,7 @@ class WorkoutSessionServiceTest {
             assertThat(result.reps()).isEqualTo(savedSet.getReps());
             assertThat(result.weightKg()).isEqualTo(savedSet.getWeightKg());
             assertThat(result.completed()).isEqualTo(savedSet.isCompleted());
+            verify(evaluateAchievementsUseCase).onSetCompleted(userId, sessionId, savedSet.getId());
         }
 
         @Test
@@ -1724,6 +1729,11 @@ class WorkoutSessionServiceTest {
                 .isEqualTo(40.0);
         assertThat(savedSession.getExercises().get(0).getSets().get(0).getCompletedAt())
                 .isNotNull();
+        verify(evaluateAchievementsUseCase)
+                .onSetCompleted(
+                        userId,
+                        savedSession.getId(),
+                        savedSession.getExercises().get(0).getSets().get(0).getId());
         assertThat(savedSession.getExercises().get(1).getSets().get(0).getSetNumber())
                 .isEqualTo(1);
         assertThat(savedSession.getExercises().get(1).getSets().get(0).getDurationSeconds())

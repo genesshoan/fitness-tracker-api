@@ -17,6 +17,7 @@ import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordMetric
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.RuleType;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.UserAchievement;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.AchievementDefinitionRepository;
+import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordEvaluationLockRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordHistoryRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.TrainingSetRepository;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -37,6 +39,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -52,6 +55,9 @@ class PersonalRecordEvaluatorTest {
 
     @Mock
     private UserAchievementRepository userAchievementRepository;
+
+    @Mock
+    private PersonalRecordEvaluationLockRepository recordEvaluationLockRepository;
 
     @Mock
     private PersonalRecordRepository personalRecordRepository;
@@ -119,6 +125,7 @@ class PersonalRecordEvaluatorTest {
                         eq(setId),
                         eq(sessionId),
                         eq(PERFORMED_AT));
+        verify(recordEvaluationLockRepository).lockUserForRecordEvaluation(userId);
 
         assertThat(unlocked)
                 .extracting(UnlockedAchievementResult::code)
@@ -126,6 +133,27 @@ class PersonalRecordEvaluatorTest {
         assertThat(unlocked)
                 .extracting(UnlockedAchievementResult::exerciseId)
                 .containsExactlyInAnyOrder(null, exerciseId);
+    }
+
+    @Test
+    @DisplayName("Should lock the user before loading or deleting records during a refresh")
+    void refreshExerciseRecords_ShouldLockBeforeLoadingSetsAndDeletingRecords() {
+        UUID userId = UUID.randomUUID();
+        UUID exerciseId = UUID.randomUUID();
+        when(trainingSetRepository.findCompletedSetsOfExercise(userId, exerciseId))
+                .thenReturn(List.of());
+
+        personalRecordEvaluator.refreshExerciseRecords(userId, exerciseId);
+
+        InOrder calls = inOrder(
+                recordEvaluationLockRepository,
+                trainingSetRepository,
+                personalRecordRepository,
+                personalRecordHistoryRepository);
+        calls.verify(recordEvaluationLockRepository).lockUserForRecordEvaluation(userId);
+        calls.verify(trainingSetRepository).findCompletedSetsOfExercise(userId, exerciseId);
+        calls.verify(personalRecordRepository).deleteByUserIdAndExerciseId(userId, exerciseId);
+        calls.verify(personalRecordHistoryRepository).deleteByUserIdAndExerciseId(userId, exerciseId);
     }
 
     @Test
