@@ -33,7 +33,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.data.Offset.offset;
 
 class StatsRepositoryTest extends AbstractIntegrationTest {
 
@@ -433,8 +432,8 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("Should aggregate strength stimulus by impact level with safe load handling")
-    void getMuscleIntensity_shouldAggregateStrengthStimulusByImpactLevel() {
+    @DisplayName("Should count completed strength sets by impact level")
+    void getMuscleIntensity_shouldCountStrengthSetsByImpactLevel() {
         Muscle targetMuscle = testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
                 .withName("Strength Muscle")
                 .withSlug("strength-muscle")
@@ -469,13 +468,12 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
                 .filteredOn(projection -> projection.impactLevel() == ImpactLevel.PRIMARY)
                 .singleElement()
                 .extracting(MuscleIntensityProjection::rawStimulus)
-                .satisfies(stimulus -> assertThat(stimulus).isCloseTo(1.0 + Math.log(1001.0), offset(1e-12)));
+                .isEqualTo(1.0);
         assertThat(targetRows)
                 .filteredOn(projection -> projection.impactLevel() == ImpactLevel.SECONDARY)
                 .singleElement()
                 .extracting(MuscleIntensityProjection::rawStimulus)
-                .satisfies(stimulus ->
-                        assertThat(stimulus).isCloseTo((1.0 + Math.log(6.0)) + (1.0 + Math.log(9.0)), offset(1e-12)));
+                .isEqualTo(2.0);
         assertThat(result)
                 .contains(new MuscleIntensityProjection(
                         zeroMuscle.getId(),
@@ -489,8 +487,8 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("Should keep very high strength volume finite and stronger than low volume")
-    void getMuscleIntensity_shouldBoundVeryHighStrengthVolume() {
+    @DisplayName("Should count sets equally regardless of strength load")
+    void getMuscleIntensity_shouldCountStrengthSetsWithoutLoadScaling() {
         Muscle highVolumeMuscle =
                 testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
                         .withName("High Volume Muscle")
@@ -523,13 +521,13 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
                 .orElseThrow()
                 .rawStimulus();
 
-        assertThat(highVolumeStimulus).isFinite().isGreaterThan(lowVolumeStimulus);
-        assertThat(lowVolumeStimulus).isFinite().isPositive();
+        assertThat(highVolumeStimulus).isEqualTo(1.0);
+        assertThat(lowVolumeStimulus).isEqualTo(1.0);
     }
 
     @Test
-    @DisplayName("Should use normalized cardio duration and distance without unit conversion")
-    void getMuscleIntensity_shouldNormalizeCardioDurationAndDistanceIndependently() {
+    @DisplayName("Should count completed cardio sets regardless of recorded measurements")
+    void getMuscleIntensity_shouldCountCardioSetsWithoutMetricScaling() {
         Muscle muscle = testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
                 .withName("Cardio Muscle")
                 .withSlug("cardio-muscle")
@@ -548,19 +546,16 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
         List<MuscleIntensityProjection> result = statsRepository.getMuscleIntensity(
                 user.getId(), completedAt.minusSeconds(1), completedAt.plusSeconds(1));
 
-        double durationFactor = (1.0 + Math.log(101.0)) / (1.0 + Math.log(1001.0));
-        double distanceFactor = (1.0 + Math.log(10.0)) / (1.0 + Math.log(11.0));
-        double expectedStimulus = 1.0 + Math.max(durationFactor, distanceFactor) + 1.0 + 1.0;
         assertThat(result)
                 .filteredOn(projection -> projection.muscleId().equals(muscle.getId()))
                 .singleElement()
                 .extracting(MuscleIntensityProjection::rawStimulus)
-                .satisfies(stimulus -> assertThat(stimulus).isCloseTo(expectedStimulus, offset(1e-12)));
+                .isEqualTo(4.0);
     }
 
     @Test
-    @DisplayName("Should scale mobility stimulus by normalized duration only")
-    void getMuscleIntensity_shouldNormalizeMobilityDuration() {
+    @DisplayName("Should count mobility sets regardless of duration")
+    void getMuscleIntensity_shouldCountMobilitySetsWithoutDurationScaling() {
         Muscle muscle = testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
                 .withName("Mobility Muscle")
                 .withSlug("mobility-muscle")
@@ -578,18 +573,16 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
         List<MuscleIntensityProjection> result = statsRepository.getMuscleIntensity(
                 user.getId(), completedAt.minusSeconds(1), completedAt.plusSeconds(1));
 
-        double expectedStimulus = 1.0 + (1.0 + Math.log(26.0)) / (1.0 + Math.log(101.0));
         assertThat(result)
                 .filteredOn(projection -> projection.muscleId().equals(muscle.getId()))
                 .singleElement()
                 .extracting(MuscleIntensityProjection::rawStimulus)
-                .satisfies(stimulus ->
-                        assertThat(stimulus).isFinite().isPositive().isCloseTo(expectedStimulus, offset(1e-12)));
+                .isEqualTo(2.0);
     }
 
     @Test
-    @DisplayName("Should contribute zero stimulus for mobility sets without a positive duration")
-    void getMuscleIntensity_shouldContributeZeroForMobilitySetWithoutDuration() {
+    @DisplayName("Should count completed mobility sets even when duration is missing")
+    void getMuscleIntensity_shouldCountMobilitySetsWithMissingDuration() {
         Muscle muscle = testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
                 .withName("Timeless Mobility Muscle")
                 .withSlug("timeless-mobility-muscle")
@@ -610,13 +603,13 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
                 .filteredOn(projection -> projection.muscleId().equals(muscle.getId()))
                 .singleElement()
                 .extracting(MuscleIntensityProjection::rawStimulus)
-                .satisfies(stimulus -> assertThat(stimulus).isZero().isFinite());
+                .isEqualTo(2.0);
     }
 
     @Test
     @Transactional
-    @DisplayName("Should contribute zero stimulus for a category outside the known modalities")
-    void getMuscleIntensity_shouldIgnoreSetsOutsideKnownModalities() {
+    @DisplayName("Should count completed sets without modality-specific scoring")
+    void getMuscleIntensity_shouldCountSetsForUnknownCategory() {
         Muscle muscle = testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
                 .withName("Outsider Muscle")
                 .withSlug("outsider-muscle")
@@ -651,7 +644,7 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
                 .filteredOn(projection -> projection.muscleId().equals(muscle.getId()))
                 .singleElement()
                 .extracting(MuscleIntensityProjection::rawStimulus)
-                .satisfies(stimulus -> assertThat(stimulus).isZero().isFinite());
+                .isEqualTo(1.0);
     }
 
     @Test
@@ -735,7 +728,7 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
                 .filteredOn(projection -> projection.muscleId().equals(muscle.getId()))
                 .singleElement()
                 .extracting(MuscleIntensityProjection::rawStimulus)
-                .satisfies(stimulus -> assertThat(stimulus).isCloseTo(1.0 + Math.log(11.0), offset(1e-12)));
+                .isEqualTo(1.0);
     }
 
     private SessionExercise persistSessionExercise(WorkoutSession session, Exercise exercise, int position) {
