@@ -14,6 +14,7 @@ import dev.genesshoan.fitnesstrackerapi.common.domain.SessionStatus;
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.BodyRegion;
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.Category;
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.ImpactLevel;
+import dev.genesshoan.fitnesstrackerapi.stats.repository.projection.DashboardActivityProjection;
 import dev.genesshoan.fitnesstrackerapi.stats.repository.projection.ExerciseProgressProjection;
 import dev.genesshoan.fitnesstrackerapi.stats.repository.projection.MonthlyVolumeProjection;
 import dev.genesshoan.fitnesstrackerapi.stats.repository.projection.MuscleIntensityProjection;
@@ -33,6 +34,49 @@ import lombok.RequiredArgsConstructor;
 public class StatsRepository {
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
+
+    public long countCompletedSessionsInMonth(UUID userId, Instant from, Instant to) {
+        String sql = """
+                SELECT COUNT(*)
+                FROM workout_sessions
+                WHERE user_id = :userId
+                    AND status = :completedStatus
+                    AND completed_at >= :fromInstant
+                    AND completed_at < :toInstant
+                """;
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("userId", userId)
+                .addValue("completedStatus", SessionStatus.COMPLETED.name())
+                .addValue("fromInstant", Timestamp.from(from))
+                .addValue("toInstant", Timestamp.from(to));
+        Long count = jdbcTemplate.queryForObject(sql, params, Long.class);
+        return count == null ? 0 : count;
+    }
+
+    public List<DashboardActivityProjection> getCompletedSessionsByLocalDay(
+            UUID userId, Instant from, Instant to, String timezone) {
+        String sql = """
+                SELECT (completed_at AT TIME ZONE :timezone)::date AS activity_date, COUNT(*) AS workouts
+                FROM workout_sessions
+                WHERE user_id = :userId
+                    AND status = :completedStatus
+                    AND completed_at >= :fromInstant
+                    AND completed_at < :toInstant
+                GROUP BY activity_date
+                ORDER BY activity_date
+                """;
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("userId", userId)
+                .addValue("completedStatus", SessionStatus.COMPLETED.name())
+                .addValue("fromInstant", Timestamp.from(from))
+                .addValue("toInstant", Timestamp.from(to))
+                .addValue("timezone", timezone);
+        return jdbcTemplate.query(
+                sql,
+                params,
+                (rs, rowNum) -> new DashboardActivityProjection(
+                        rs.getObject("activity_date", java.sql.Date.class).toLocalDate(), rs.getLong("workouts")));
+    }
 
     /**
      * Loads distinct completed session timestamps before a boundary.
@@ -97,7 +141,12 @@ public class StatsRepository {
                     (SELECT COUNT(*) FROM completed_sets) AS total_sets,
                     (SELECT COALESCE(SUM(reps), 0) FROM completed_sets) AS total_reps,
                     (SELECT COALESCE(SUM(weight_kg * reps), 0) FROM completed_sets) AS total_volume_kg,
-                    (SELECT COALESCE(SUM(duration_seconds), 0) FROM completed_sets) AS total_training_seconds,
+                    (SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (completed_at - started_at))), 0)
+                        FROM workout_sessions
+                        WHERE user_id = :userId
+                            AND status = :completedStatus
+                            AND completed_at IS NOT NULL
+                            AND started_at IS NOT NULL) AS total_training_seconds,
                     (SELECT COALESCE(SUM(distance_km), 0) FROM completed_sets) AS total_distance_km,
                     (SELECT COUNT(DISTINCT exercise_id) FROM completed_sets) AS distinct_exercises
                 """;
