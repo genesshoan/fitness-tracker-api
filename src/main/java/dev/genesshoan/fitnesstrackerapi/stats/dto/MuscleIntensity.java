@@ -6,9 +6,9 @@ import dev.genesshoan.fitnesstrackerapi.exercise.domain.BodyRegion;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * API representation of one catalog muscle's range-relative intensity.
+ * API representation of one catalog muscle's relative effective-set score.
  */
-@Schema(description = "Range-relative application intensity for one muscle")
+@Schema(description = "Relative effective-set score from 0.0 to 10.0 for one muscle")
 public record MuscleIntensity(
         @Schema(description = "Muscle id") UUID id,
 
@@ -25,5 +25,5 @@ public record MuscleIntensity(
 
         @Schema(description = "Muscle back view asset") String backAssetUrl,
 
-        @Schema(description = "Relative intensity from 0.0 to 10.0", example = "10.0")
+        @Schema(description = "Relative effective-set score from 0.0 to 10.0", example = "10.0")
         double intensity) {}
