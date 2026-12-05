@@ -3,16 +3,11 @@ package dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.web;
 import java.util.List;
 import java.util.UUID;
 
-import jakarta.validation.Valid;
-
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,10 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 import dev.genesshoan.fitnesstrackerapi.common.annotation.CurrentUserId;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.service.AchievementQueryService;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementCategory;
-import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.web.dto.AchievementFeedResponse;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.web.dto.AchievementResponse;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.web.dto.AchievementSummaryResponse;
-import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.web.dto.MarkAchievementsSeenRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -118,41 +111,6 @@ public class AchievementController {
     }
 
     @Operation(
-            summary = "Get the feed of unlocked achievements",
-            description = "Get the achievements the user unlocked, most recent first")
-    @ApiResponses({
-        @ApiResponse(
-                responseCode = "200",
-                description = "Feed retrieved successfully",
-                content =
-                        @Content(
-                                mediaType = "application/json",
-                                array =
-                                        @ArraySchema(
-                                                schema = @Schema(implementation = AchievementFeedResponse.class)))),
-        @ApiResponse(
-                responseCode = "401",
-                description = "Unauthorized",
-                content =
-                        @Content(
-                                mediaType = "application/problem+json",
-                                schema = @Schema(implementation = ProblemDetail.class)))
-    })
-    @GetMapping("/feed")
-    public ResponseEntity<List<AchievementFeedResponse>> getFeed(
-            @CurrentUserId UUID userId,
-            @Parameter(description = "Keep only the unlocks the user has not seen yet")
-                    @RequestParam(defaultValue = "false")
-                    boolean unseenOnly,
-            @Parameter(description = "Maximum number of achievements to return", example = "50")
-                    @RequestParam(defaultValue = "50")
-                    int limit) {
-
-        return ResponseEntity.ok(
-                achievementMapper.toFeedResponses(achievementQueryService.getFeed(userId, unseenOnly, limit)));
-    }
-
-    @Operation(
             summary = "Get the state of the collection",
             description =
                     "Get how many achievements the user unlocked, how many are unseen, and which ones are closest")
@@ -176,37 +134,5 @@ public class AchievementController {
     public ResponseEntity<AchievementSummaryResponse> getSummary(@CurrentUserId UUID userId) {
 
         return ResponseEntity.ok(achievementMapper.toSummaryResponse(achievementQueryService.getSummary(userId)));
-    }
-
-    @Operation(
-            summary = "Mark achievements as seen",
-            description = "Mark the given unlocks as seen, so the client stops showing them as new")
-    @ApiResponses({
-        @ApiResponse(
-                responseCode = "204",
-                description = "Achievements marked as seen successfully",
-                content = @Content),
-        @ApiResponse(
-                responseCode = "400",
-                description = "Invalid request",
-                content =
-                        @Content(
-                                mediaType = "application/problem+json",
-                                schema = @Schema(implementation = ProblemDetail.class))),
-        @ApiResponse(
-                responseCode = "401",
-                description = "Unauthorized",
-                content =
-                        @Content(
-                                mediaType = "application/problem+json",
-                                schema = @Schema(implementation = ProblemDetail.class)))
-    })
-    @PostMapping("/seen")
-    public ResponseEntity<Void> markSeen(
-            @CurrentUserId UUID userId, @Valid @RequestBody MarkAchievementsSeenRequest request) {
-
-        achievementQueryService.markSeen(userId, request.achievementIds());
-
-        return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
     }
 }

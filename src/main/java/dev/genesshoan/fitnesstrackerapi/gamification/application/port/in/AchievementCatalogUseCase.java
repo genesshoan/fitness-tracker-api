@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.AchievementCatalogResult;
+import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.AchievementSummaryResult;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementCategory;
 
 /**
@@ -40,4 +41,12 @@ public interface AchievementCatalogUseCase {
      *         if no active achievement exists with that key
      */
     List<AchievementCatalogResult> getByCode(UUID userId, String code);
+
+    /**
+     * Returns the collection summary for the user.
+     *
+     * @param userId the user whose achievement collection is summarized
+     * @return the counts and next achievements for the collection
+     */
+    AchievementSummaryResult getSummary(UUID userId);
 }
