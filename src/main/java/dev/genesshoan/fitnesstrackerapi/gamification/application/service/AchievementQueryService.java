@@ -11,7 +11,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,9 +18,7 @@ import dev.genesshoan.fitnesstrackerapi.common.error.exception.ResourceNotFoundE
 import dev.genesshoan.fitnesstrackerapi.exercise.application.port.in.ExerciseQueryUseCase;
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.Exercise;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.AchievementCatalogUseCase;
-import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.AchievementFeedUseCase;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.AchievementCatalogResult;
-import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.AchievementFeedResult;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.AchievementSummaryResult;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.AchievementSummaryResult.AchievementCategorySummary;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.AchievementSummaryResult.NextAchievement;
@@ -37,8 +34,7 @@ import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.
 import lombok.RequiredArgsConstructor;
 
 /**
- * Reads the catalog of achievements, the feed of unlocked achievements, and the
- * state of the collection of a user.
+ * Reads the catalog and collection state of a user.
  *
  * <p>Everything is read from the state that the evaluation persisted, so a read
  * never recomputes anything.</p>
@@ -46,7 +42,7 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class AchievementQueryService implements AchievementCatalogUseCase, AchievementFeedUseCase {
+public class AchievementQueryService implements AchievementCatalogUseCase {
 
     private static final int NEXT_ACHIEVEMENTS = 3;
 
@@ -100,42 +96,6 @@ public class AchievementQueryService implements AchievementCatalogUseCase, Achie
         return getCatalog(userId, definition.getCategory(), false, false).stream()
                 .filter(result -> result.code().equals(code))
                 .toList();
-    }
-
-    @Override
-    public List<AchievementFeedResult> getFeed(UUID userId, boolean unseenOnly, int limit) {
-
-        List<UserAchievement> unlocked = unseenOnly
-                ? userAchievementRepository.findByUserIdAndUnlockedTrueAndSeenFalseOrderByUnlockedAtDesc(
-                        userId, PageRequest.of(0, Math.max(1, limit)))
-                : userAchievementRepository.findByUserIdAndUnlockedTrueOrderByUnlockedAtDesc(
-                        userId, PageRequest.of(0, Math.max(1, limit)));
-
-        Map<UUID, String> exerciseNames = exerciseNames(unlocked);
-
-        return unlocked.stream()
-                .map(state -> new AchievementFeedResult(
-                        state.getId(),
-                        state.getDefinition().getCode(),
-                        state.getDefinition().getName(),
-                        state.getDefinition().getTier(),
-                        state.getDefinition().getCategory(),
-                        state.getExerciseId(),
-                        exerciseNames.get(state.getExerciseId()),
-                        state.getUnlockedAt(),
-                        state.isSeen()))
-                .toList();
-    }
-
-    @Override
-    @Transactional
-    public void markSeen(UUID userId, List<UUID> achievementIds) {
-
-        if (achievementIds == null || achievementIds.isEmpty()) {
-            return;
-        }
-
-        userAchievementRepository.markSeen(userId, achievementIds);
     }
 
     @Override

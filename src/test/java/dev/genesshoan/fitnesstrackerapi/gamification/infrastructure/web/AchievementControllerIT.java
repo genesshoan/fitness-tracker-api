@@ -3,14 +3,12 @@ package dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.web;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.genesshoan.fitnesstrackerapi.base.AbstractIntegrationTest;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.service.AchievementEvaluationService;
 import dev.genesshoan.fitnesstrackerapi.security.UserDetailsImpl;
@@ -26,7 +24,6 @@ import org.junit.jupiter.api.Test;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -87,21 +84,6 @@ class AchievementControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("Should return 200 with the feed of unlocked achievements")
-    void getFeed_shouldReturnTheUnlockedAchievements() throws Exception {
-        // Given
-        trainAndEvaluate();
-
-        // When
-        mockMvc.perform(get("/api/v1/achievements/feed").with(asUser(user)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(greaterThan(0))))
-                .andExpect(jsonPath("$[0].code").value("FIRST_WORKOUT"))
-                .andExpect(jsonPath("$[0].seen").value(false))
-                .andExpect(jsonPath("$[?(@.code == 'PR_FIRST_MAX_WEIGHT')]").isNotEmpty());
-    }
-
-    @Test
     @DisplayName("Should return 200 with the state of the collection")
     void getSummary_shouldReturnTheStateOfTheCollection() throws Exception {
         // Given
@@ -116,36 +98,6 @@ class AchievementControllerIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.next").isNotEmpty())
                 .andExpect(jsonPath("$.next[0].code").isNotEmpty())
                 .andExpect(jsonPath("$.next[0].remaining").isNotEmpty());
-    }
-
-    @Test
-    @DisplayName("Should return 204 and empty the unseen feed when the achievements are marked as seen")
-    void markSeen_shouldMarkTheAchievementsAsSeen() throws Exception {
-        // Given
-        trainAndEvaluate();
-
-        String response = mockMvc.perform(get("/api/v1/achievements/feed").with(asUser(user)))
-                .andExpect(status().isOk())
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
-
-        List<String> ids = new ObjectMapper().readTree(response).findValuesAsText("id");
-
-        // When
-        mockMvc.perform(post("/api/v1/achievements/seen")
-                        .with(asUser(user))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"achievementIds\":[\"" + ids.get(0) + "\"]}"))
-                .andExpect(status().isNoContent());
-
-        // Then
-        mockMvc.perform(get("/api/v1/achievements/feed")
-                        .param("unseenOnly", "true")
-                        .with(asUser(user)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(ids.size() - 1)))
-                .andExpect(jsonPath("$[?(@.id == '" + ids.get(0) + "')]").isEmpty());
     }
 
     /**
