@@ -1,15 +1,13 @@
 # Frontend Integration
 
-Use the achievement endpoints for the badge collection, the unlock feed, and the
+Use the achievement endpoints for the badge collection, collection summary, and
 progress towards the next milestone.
 
 | UI feature | Endpoint | Notes |
 |---|---|---|
 | Badge collection | `GET /api/v1/achievements` | One entry per global achievement, one per exercise for a scoped one |
 | Badge detail | `GET /api/v1/achievements/{code}` | Returns a list, because a scoped achievement has one entry per exercise |
-| Unlock feed | `GET /api/v1/achievements/feed?unseenOnly=true` | The badges the user has not seen yet, most recent first |
 | Collection summary | `GET /api/v1/achievements/summary` | Totals, unseen count, and the closest milestones |
-| Mark as seen | `POST /api/v1/achievements/seen` | Send the `id` of the feed entries once they are shown |
 
 ## Showing an unlock
 
@@ -32,13 +30,6 @@ record-based ones, whose `currentValue` holds the current record instead.
 with the `remaining` amount already divided by the metric of each one. It is
 already sorted, closest first.
 
-## Marking as seen
-
-The feed entries carry an `id`, which is the identifier of the state of the user,
-not the `code` of the achievement. Send those identifiers to
-`POST /api/v1/achievements/seen` once the user has seen them, and ask the feed
-for `unseenOnly=true` afterwards.
-
 ## Scoped achievements
 
 An achievement scoped to an exercise appears once per exercise the user earned
@@ -50,5 +41,4 @@ exercise to show it against until the user earns it.
 
 ## Errors
 
-Handle `401` by re-authenticating, `404` for an unknown code, and `400` for an
-invalid body without retrying it unchanged.
+Handle `401` by re-authenticating and `404` for an unknown achievement code.

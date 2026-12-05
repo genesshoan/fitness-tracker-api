@@ -204,15 +204,6 @@ The catalog accepts the optional filters `category`, `unlockedOnly`, and
 `unseenOnly`. The detail endpoint returns a list because an achievement scoped to
 an exercise has one entry per exercise the user earned it on.
 
-### Feed
-
-| Método | Endpoint | Auth | Request | Response | Status |
-| ------ | -------- | ---- | ------- | -------- | ------ |
-| GET | `/api/v1/achievements/feed` | Required | None | `List<AchievementFeedResponse>` | 200 |
-| POST | `/api/v1/achievements/seen` | Required | `MarkAchievementsSeenRequest` | None | 204 |
-
-The feed accepts the optional filters `unseenOnly` and `limit`.
-
 ### Summary
 
 | Método | Endpoint | Auth | Request | Response | Status |

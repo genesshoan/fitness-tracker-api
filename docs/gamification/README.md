@@ -2,7 +2,7 @@
 
 Owns the achievements (badges) a user can earn while training: the catalog of
 available achievements, the progress the user reached in each one, the personal
-records behind the record-based badges, and the in-app feed of recent unlocks.
+records behind the record-based badges, and a summary of the user's collection.
 
 Achievements are **persisted**, not computed on read. The evaluation runs when
 the user trains, and every read is a lookup of already computed state.
