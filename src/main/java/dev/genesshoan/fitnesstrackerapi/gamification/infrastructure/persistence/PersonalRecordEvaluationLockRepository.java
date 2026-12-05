@@ -17,7 +17,7 @@ public class PersonalRecordEvaluationLockRepository {
 
     public void lockUserForRecordEvaluation(UUID userId) {
         jdbcTemplate.queryForObject(
-                "SELECT id FROM users WHERE id = :userId FOR UPDATE",
+                "SELECT id FROM users WHERE id = :userId FOR NO KEY UPDATE",
                 new MapSqlParameterSource("userId", userId),
                 UUID.class);
     }
