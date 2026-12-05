@@ -106,7 +106,30 @@ public interface UserAchievementRepository extends JpaRepository<UserAchievement
                     ON CONFLICT (user_id, achievement_definition_id, exercise_id) DO UPDATE
                     SET progress_value = GREATEST(user_achievements.progress_value, EXCLUDED.progress_value),
                         unlocked = user_achievements.unlocked OR EXCLUDED.unlocked,
-                        unlocked_at = COALESCE(user_achievements.unlocked_at, EXCLUDED.unlocked_at),
+                        unlocked_at = CASE
+                            WHEN EXCLUDED.unlocked
+                                AND (NOT user_achievements.unlocked
+                                    OR user_achievements.unlocked_at IS NULL
+                                    OR EXCLUDED.unlocked_at < user_achievements.unlocked_at)
+                            THEN EXCLUDED.unlocked_at
+                            ELSE COALESCE(user_achievements.unlocked_at, EXCLUDED.unlocked_at)
+                        END,
+                        source_session_id = CASE
+                            WHEN EXCLUDED.unlocked
+                                AND (NOT user_achievements.unlocked
+                                    OR user_achievements.unlocked_at IS NULL
+                                    OR EXCLUDED.unlocked_at < user_achievements.unlocked_at)
+                            THEN EXCLUDED.source_session_id
+                            ELSE user_achievements.source_session_id
+                        END,
+                        source_set_id = CASE
+                            WHEN EXCLUDED.unlocked
+                                AND (NOT user_achievements.unlocked
+                                    OR user_achievements.unlocked_at IS NULL
+                                    OR EXCLUDED.unlocked_at < user_achievements.unlocked_at)
+                            THEN EXCLUDED.source_set_id
+                            ELSE user_achievements.source_set_id
+                        END,
                         updated_at = NOW()
                     """, nativeQuery = true)
     void upsert(
