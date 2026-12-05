@@ -387,7 +387,27 @@ public class StatsRepository {
      * highest-scoring muscle.
      */
     public List<MuscleIntensityProjection> getMuscleIntensity(UUID userId, Instant from, Instant toExclusive) {
+        return queryMuscleIntensity(userId, from, toExclusive, null);
+    }
 
+    public List<MuscleIntensityProjection> getSessionMuscleIntensity(UUID sessionId, UUID userId) {
+        return queryMuscleIntensity(userId, null, null, sessionId);
+    }
+
+    private List<MuscleIntensityProjection> queryMuscleIntensity(
+            UUID userId, Instant from, Instant toExclusive, UUID sessionId) {
+
+        String sessionFilter = sessionId == null
+                ? "ws.status = :completedStatus AND ws.completed_at >= :from AND ws.completed_at < :to"
+                : "ws.id = :sessionId";
+        String muscleFilter = sessionId == null ? "TRUE" : """
+                EXISTS (
+                    SELECT 1
+                    FROM workout_sessions ws
+                    WHERE ws.id = :sessionId
+                        AND ws.user_id = :userId
+                )
+                """;
         String sql = """
                 WITH qualifying_sets AS (
                     SELECT
@@ -399,10 +419,8 @@ public class StatsRepository {
                     JOIN exercise_muscles em ON se.exercise_id = em.exercise_id
                     JOIN muscles m ON em.muscle_id = m.id
                     WHERE ws.user_id = :userId
-                        AND ws.status = :completedStatus
-                        AND ws.completed_at >= :from
-                        AND ws.completed_at < :to
                         AND ss.completed = true
+                        AND %s
                 ),
                 aggregated_stimulus AS (
                     SELECT
@@ -442,14 +460,18 @@ public class StatsRepository {
                     ON m.id = a.muscle_id
                 LEFT JOIN muscle_assets_aggregated maa
                     ON maa.muscle_id = m.id
+                WHERE %s
                 ORDER BY m.name ASC, m.id ASC
-            """;
+            """.formatted(sessionFilter, muscleFilter);
 
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("userId", userId)
-                .addValue("from", Timestamp.from(from))
-                .addValue("to", Timestamp.from(toExclusive))
                 .addValue("completedStatus", SessionStatus.COMPLETED.name());
+        if (sessionId == null) {
+            params.addValue("from", Timestamp.from(from)).addValue("to", Timestamp.from(toExclusive));
+        } else {
+            params.addValue("sessionId", sessionId);
+        }
 
         return jdbcTemplate.query(sql, params, (rs, rowNum) -> {
             String impactLevel = rs.getString("impact_level");
