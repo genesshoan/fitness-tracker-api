@@ -176,11 +176,16 @@ class WorkoutSessionServiceTest {
                     List.of(
                             new SessionExercisePosition(first.getId(), 1),
                             new SessionExercisePosition(second.getId(), 3)));
+            UnlockedAchievementResult unlocked = new UnlockedAchievementResult(
+                    UUID.randomUUID(), "PR_MAX_WEIGHT_PER_EXERCISE", "Weight record", exerciseId, Instant.now());
 
             when(workoutSessionRepository.findForUpdateWithExercises(sessionId, userId))
                     .thenReturn(Optional.of(session));
             when(exerciseQueryUseCase.findById(exerciseId)).thenReturn(Optional.of(exercise));
-            when(sessionExerciseMapper.toSessionExerciseAddedResponse(any(SessionExercise.class), any(), anyMap()))
+            when(evaluateAchievementsUseCase.onSetCompleted(eq(userId), eq(sessionId), any(UUID.class)))
+                    .thenReturn(List.of(unlocked));
+            when(sessionExerciseMapper.toSessionExerciseAddedResponse(
+                            any(SessionExercise.class), any(), anyMap(), anyMap()))
                     .thenReturn(response);
 
             SessionExerciseAddedResponse result = workoutSessionService.addNewSessionExercise(sessionId, userId, dto);
@@ -188,9 +193,16 @@ class WorkoutSessionServiceTest {
             ArgumentCaptor<SessionExercise> addedExerciseCaptor = ArgumentCaptor.forClass(SessionExercise.class);
             @SuppressWarnings("unchecked")
             ArgumentCaptor<List<SessionExercise>> shiftedCaptor = ArgumentCaptor.forClass(List.class);
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Map<UUID, List<UnlockedAchievement>>> achievementsCaptor =
+                    ArgumentCaptor.forClass(Map.class);
 
             verify(sessionExerciseMapper)
-                    .toSessionExerciseAddedResponse(addedExerciseCaptor.capture(), shiftedCaptor.capture(), anyMap());
+                    .toSessionExerciseAddedResponse(
+                            addedExerciseCaptor.capture(),
+                            shiftedCaptor.capture(),
+                            achievementsCaptor.capture(),
+                            anyMap());
 
             SessionExercise addedExercise = addedExerciseCaptor.getValue();
             List<SessionExercise> shiftedExercises = shiftedCaptor.getValue();
@@ -206,6 +218,13 @@ class WorkoutSessionServiceTest {
             verify(evaluateAchievementsUseCase)
                     .onSetCompleted(
                             userId, sessionId, addedExercise.getSets().get(0).getId());
+            assertThat(achievementsCaptor.getValue())
+                    .containsKey(addedExercise.getSets().get(0).getId());
+            assertThat(achievementsCaptor
+                            .getValue()
+                            .get(addedExercise.getSets().get(0).getId()))
+                    .extracting(UnlockedAchievement::code)
+                    .containsExactly("PR_MAX_WEIGHT_PER_EXERCISE");
             assertThat(addedExercise.getSets()).hasSize(1);
             assertThat(addedExercise.getSets().get(0).getSetNumber()).isEqualTo(1);
             assertThat(addedExercise.getSets().get(0).getReps()).isEqualTo(10);
@@ -359,7 +378,7 @@ class WorkoutSessionServiceTest {
 
             ArgumentCaptor<SessionExercise> addedExerciseCaptor = ArgumentCaptor.forClass(SessionExercise.class);
             verify(sessionExerciseMapper)
-                    .toSessionExerciseAddedResponse(addedExerciseCaptor.capture(), any(), anyMap());
+                    .toSessionExerciseAddedResponse(addedExerciseCaptor.capture(), any(), anyMap(), anyMap());
 
             assertThat(session.getExercises()).hasSize(2);
             assertThat(addedExerciseCaptor.getValue().getPosition()).isEqualTo(2);

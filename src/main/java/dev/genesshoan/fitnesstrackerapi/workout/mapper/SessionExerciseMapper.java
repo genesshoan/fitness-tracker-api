@@ -33,15 +33,12 @@ public interface SessionExerciseMapper {
         return toSessionExerciseResponse(sessionExercise, achievementsBySetId, Map.of());
     }
 
-    @Named("withoutAchievements")
-    default SessionExerciseResponse toResponseWithoutAchievements(SessionExercise sessionExercise) {
-        return toSessionExerciseResponse(sessionExercise, Map.of(), Map.of());
-    }
-
-    @Named("withoutAchievementsWithPersonalRecords")
-    default SessionExerciseResponse toResponseWithoutAchievementsWithPersonalRecords(
-            SessionExercise sessionExercise, @Context Map<UUID, List<PersonalRecordResponse>> personalRecordsBySetId) {
-        return toSessionExerciseResponse(sessionExercise, Map.of(), personalRecordsBySetId);
+    @Named("withAchievementsAndPersonalRecords")
+    default SessionExerciseResponse toResponseWithAchievementsAndPersonalRecords(
+            SessionExercise sessionExercise,
+            @Context Map<UUID, List<UnlockedAchievement>> achievementsBySetId,
+            @Context Map<UUID, List<PersonalRecordResponse>> personalRecordsBySetId) {
+        return toSessionExerciseResponse(sessionExercise, achievementsBySetId, personalRecordsBySetId);
     }
 
     @Mapping(source = "id", target = "exerciseId")
@@ -49,14 +46,15 @@ public interface SessionExerciseMapper {
 
     List<SessionExercisePosition> toSessionExercisePositionList(List<SessionExercise> exercises);
 
-    @Mapping(target = "newExercise", qualifiedByName = "withoutAchievementsWithPersonalRecords")
+    @Mapping(target = "newExercise", qualifiedByName = "withAchievementsAndPersonalRecords")
     SessionExerciseAddedResponse toSessionExerciseAddedResponse(
             SessionExercise newExercise,
             List<SessionExercise> shiftedPositions,
+            @Context Map<UUID, List<UnlockedAchievement>> achievementsBySetId,
             @Context Map<UUID, List<PersonalRecordResponse>> personalRecordsBySetId);
 
     default SessionExerciseAddedResponse toSessionExerciseAddedResponse(
             SessionExercise newExercise, List<SessionExercise> shiftedPositions) {
-        return toSessionExerciseAddedResponse(newExercise, shiftedPositions, Map.of());
+        return toSessionExerciseAddedResponse(newExercise, shiftedPositions, Map.of(), Map.of());
     }
 }
