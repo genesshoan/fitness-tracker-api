@@ -555,6 +555,63 @@ class StatsServiceTest {
     }
 
     @Test
+    @DisplayName("Should build session heatmaps with weighted effective sets")
+    void getSessionMuscleIntensity_shouldWeightImpactLevelsAndNormalize() {
+        UUID userId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        UUID weightedMuscleId = UUID.randomUUID();
+        UUID otherMuscleId = UUID.randomUUID();
+        when(statsRepository.getSessionMuscleIntensity(sessionId, userId))
+                .thenReturn(List.of(
+                        new MuscleIntensityProjection(
+                                weightedMuscleId,
+                                "Weighted muscle",
+                                "weighted-muscle",
+                                BodyRegion.BACK,
+                                null,
+                                null,
+                                ImpactLevel.PRIMARY,
+                                4.0),
+                        new MuscleIntensityProjection(
+                                weightedMuscleId,
+                                "Weighted muscle",
+                                "weighted-muscle",
+                                BodyRegion.BACK,
+                                null,
+                                null,
+                                ImpactLevel.SECONDARY,
+                                4.0),
+                        new MuscleIntensityProjection(
+                                otherMuscleId,
+                                "Other muscle",
+                                "other-muscle",
+                                BodyRegion.LEGS,
+                                null,
+                                null,
+                                ImpactLevel.PRIMARY,
+                                3.0)));
+        when(muscleAssetUseCase.resolveMuscleUrl(any())).thenReturn(null);
+        when(muscleAssetUseCase.findBaseAssets()).thenReturn(new MuscleBaseAssetsResult(null, null));
+
+        MuscleIntensityResponse result = statsService.getSessionMuscleIntensity(userId, sessionId);
+
+        assertThat(result.from()).isNull();
+        assertThat(result.to()).isNull();
+        assertThat(result.muscles())
+                .containsExactly(
+                        new MuscleIntensity(
+                                weightedMuscleId,
+                                "Weighted muscle",
+                                "weighted-muscle",
+                                BodyRegion.BACK,
+                                null,
+                                null,
+                                10.0),
+                        new MuscleIntensity(
+                                otherMuscleId, "Other muscle", "other-muscle", BodyRegion.LEGS, null, null, 5.0));
+    }
+
+    @Test
     @DisplayName("Should round muscle intensity half up to one decimal")
     void getMuscleIntensity_shouldRoundHalfUpToOneDecimal() {
         UUID userId = UUID.randomUUID();

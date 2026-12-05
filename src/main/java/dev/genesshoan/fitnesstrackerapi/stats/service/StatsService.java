@@ -316,11 +316,20 @@ public class StatsService implements TrainingMetricsUseCase {
         Instant fromInclusive = from.atStartOfDay(userTimezone).toInstant();
         Instant toExclusive = to.plusDays(1).atStartOfDay(userTimezone).toInstant();
 
-        Map<UUID, List<MuscleIntensityProjection>> projectionsByMuscle =
-                statsRepository.getMuscleIntensity(userId, fromInclusive, toExclusive).stream()
-                        .collect(Collectors.groupingBy(
-                                MuscleIntensityProjection::muscleId, LinkedHashMap::new, Collectors.toList()));
+        List<MuscleIntensityProjection> projections =
+                statsRepository.getMuscleIntensity(userId, fromInclusive, toExclusive);
+        return toMuscleIntensityResponse(projections, from, to);
+    }
 
+    public MuscleIntensityResponse getSessionMuscleIntensity(UUID userId, UUID sessionId) {
+        return toMuscleIntensityResponse(statsRepository.getSessionMuscleIntensity(sessionId, userId), null, null);
+    }
+
+    private MuscleIntensityResponse toMuscleIntensityResponse(
+            List<MuscleIntensityProjection> projections, LocalDate from, LocalDate to) {
+        Map<UUID, List<MuscleIntensityProjection>> projectionsByMuscle = projections.stream()
+                .collect(Collectors.groupingBy(
+                        MuscleIntensityProjection::muscleId, LinkedHashMap::new, Collectors.toList()));
         Map<UUID, Double> rawStimulusByMuscle = new LinkedHashMap<>();
         for (Map.Entry<UUID, List<MuscleIntensityProjection>> entry : projectionsByMuscle.entrySet()) {
             double weightedStimulus = entry.getValue().stream()

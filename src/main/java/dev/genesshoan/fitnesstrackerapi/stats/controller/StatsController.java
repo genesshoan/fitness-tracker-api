@@ -387,4 +387,11 @@ public class StatsController {
                     LocalDate to) {
         return ResponseEntity.ok(statsService.getMuscleIntensity(userId, from, to));
     }
+
+    @Operation(summary = "Get muscle intensity for a workout session")
+    @GetMapping(value = "/muscle-intensity/session", params = "sessionId")
+    public ResponseEntity<MuscleIntensityResponse> getSessionMuscleIntensity(
+            @CurrentUserId UUID userId, @RequestParam UUID sessionId) {
+        return ResponseEntity.ok(statsService.getSessionMuscleIntensity(userId, sessionId));
+    }
 }
