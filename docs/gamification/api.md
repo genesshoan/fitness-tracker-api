@@ -31,16 +31,6 @@ One entry of the catalog, with the state the user reached in it.
 | `unlockedAt` | string | Instant of the unlock, `null` while it is locked |
 | `seen` | boolean | Whether the user has seen the unlock |
 
-### Feed entry
-
-| Field | Type | Notes |
-|---|---|---|
-| `id` | string | Identifier of the state, the one to send back to mark it as seen |
-| `code`, `name`, `tier`, `category` | string | The achievement |
-| `exerciseId`, `exerciseName` | string | The exercise the achievement is scoped to, `null` for a global one |
-| `unlockedAt` | string | Instant of the unlock |
-| `seen` | boolean | Whether the user has seen the unlock |
-
 ### Summary
 
 | Field | Type | Notes |
@@ -73,38 +63,15 @@ Returns `200` with a list of [Achievement](#achievement): one element for a
 global achievement, and one per exercise for an achievement scoped to an
 exercise. Returns `404` when the code does not exist or is not offered.
 
-### `GET /api/v1/achievements/feed`
-
-The achievements the user unlocked, most recent first.
-
-| Query | Type | Notes |
-|---|---|---|
-| `unseenOnly` | boolean | Keeps only the unlocks the user has not seen yet |
-| `limit` | number | Maximum number of entries, `50` by default |
-
-Returns `200` with a list of [Feed entry](#feed-entry).
-
 ### `GET /api/v1/achievements/summary`
 
 The state of the collection of the user.
 
 Returns `200` with a [Summary](#summary).
 
-### `POST /api/v1/achievements/seen`
-
-Marks the given unlocks as seen, so the client stops showing them as new.
-
-```json
-{ "achievementIds": ["9b2e...", "1f77..."] }
-```
-
-Returns `204` with no body. The operation is idempotent, and it only affects the
-unlocks of the authenticated user.
-
 ## Errors
 
 | Status | When |
 |---|---|
-| `400` | The body of `seen` is missing the identifiers |
 | `401` | The request is not authenticated |
 | `404` | The code does not exist or is not offered |

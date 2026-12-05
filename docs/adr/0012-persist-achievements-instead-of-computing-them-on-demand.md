@@ -2,6 +2,9 @@
 
 - **Status:** Proposed
 - **Date:** 2026-10-30
+- **Updated:** 2026-12-05 - The dedicated achievement feed and seen-marking
+  API endpoints were retired. Unlock notifications remain in workout responses,
+  while collection state is read from the catalog and summary endpoints.
 
 ## Context
 
@@ -51,7 +54,7 @@ lifecycle, and stop computing achievements on demand.
 
 3. **Evaluation happens on events, not on reads.** Completing a session or a set
    triggers the evaluation and writes the resulting state. Reads of the catalog
-   and of the feed are static lookups of persisted rows.
+   and collection state are static lookups of persisted rows.
 
 4. **Aggregates are read from the source at evaluation time.** The evaluation
    reads the user's training aggregates rather than maintaining denormalized
@@ -74,8 +77,9 @@ lifecycle, and stop computing achievements on demand.
    and the achievement state commit together. It does not use an asynchronous
    event, because there is no external side effect to isolate.
 
-8. **The notification is an in-app feed.** An unread flag on the unlock marks
-   which achievements the user has not seen yet. No email is sent on unlock.
+8. **Unlock notifications are returned with workout results.** Completing a
+   workout reports newly unlocked achievements in session and set responses.
+   No email is sent on unlock.
 
 9. **No retroactive unlocks.** Achievements are granted when an evaluation
    happens. There is no backfill that revisits past sessions to award
@@ -85,7 +89,7 @@ lifecycle, and stop computing achievements on demand.
 
 ### Positive
 
-- The catalog, the feed, and the progress toward the next achievement become
+- The catalog, collection summary, and progress toward the next achievement become
   available without recomputing anything.
 - Achievement types that depend on cumulative activity can be added by inserting
   a row, without touching Java code or deploying.
