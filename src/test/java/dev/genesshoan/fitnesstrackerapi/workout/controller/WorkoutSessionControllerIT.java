@@ -281,7 +281,7 @@ class WorkoutSessionControllerIT extends AbstractIntegrationTest {
 
         @BeforeEach
         void setUp() {
-            session = testEntityFactory.createAndPersistWorkoutSession(user);
+            session = persistCompletedSession(user);
         }
 
         @Test
@@ -331,7 +331,7 @@ class WorkoutSessionControllerIT extends AbstractIntegrationTest {
 
         @BeforeEach
         void setUp() {
-            session = testEntityFactory.createAndPersistWorkoutSession(user);
+            session = persistCompletedSession(user);
         }
 
         @Test
@@ -343,6 +343,37 @@ class WorkoutSessionControllerIT extends AbstractIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.status").value("COMPLETED"))
                     .andExpect(jsonPath("$.completedAt").isNotEmpty());
+        }
+
+        @Test
+        @DisplayName("Should return 400 when completing a session without completed work")
+        void shouldReturn400WhenSessionHasNoCompletedWork() throws Exception {
+            WorkoutSession emptySession = testEntityFactory.createAndPersistWorkoutSession(user);
+
+            mockMvc.perform(patch("/api/v1/sessions/{sessionId}/finish", emptySession.getId())
+                            .with(asUser(user)))
+                    .andExpect(status().isBadRequest());
+
+            mockMvc.perform(get("/api/v1/sessions/{sessionId}", emptySession.getId())
+                            .with(asUser(user)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+        }
+
+        @Test
+        @DisplayName("Should preserve an in-progress session when all its sets are incomplete")
+        void shouldPreserveSessionWhenAllSetsAreIncomplete() throws Exception {
+            WorkoutSession sessionWithIncompleteWork = persistSessionWithExercises(user, 1);
+
+            mockMvc.perform(patch("/api/v1/sessions/{sessionId}/finish", sessionWithIncompleteWork.getId())
+                            .with(asUser(user)))
+                    .andExpect(status().isBadRequest());
+
+            mockMvc.perform(get("/api/v1/sessions/{sessionId}", sessionWithIncompleteWork.getId())
+                            .with(asUser(user)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                    .andExpect(jsonPath("$.exercises[0].sets[0].completed").value(false));
         }
 
         @Test
@@ -423,6 +454,8 @@ class WorkoutSessionControllerIT extends AbstractIntegrationTest {
         @Test
         @DisplayName("Should return 404 when the incomplete set was removed on completion")
         void shouldReturn400WhenSessionIsCompleted() throws Exception {
+            addCompletedSet(sessionExercise);
+
             mockMvc.perform(patch("/api/v1/sessions/{sessionId}/finish", session.getId())
                             .with(asUser(user)))
                     .andExpect(status().isOk());
@@ -491,6 +524,8 @@ class WorkoutSessionControllerIT extends AbstractIntegrationTest {
         @Test
         @DisplayName("Should return 404 when the incomplete set was removed on completion")
         void shouldReturn400WhenSessionIsCompleted() throws Exception {
+            addCompletedSet(sessionExercise);
+
             mockMvc.perform(patch("/api/v1/sessions/{sessionId}/finish", session.getId())
                             .with(asUser(user)))
                     .andExpect(status().isOk());
@@ -671,5 +706,22 @@ class WorkoutSessionControllerIT extends AbstractIntegrationTest {
             sessionSetRepository.saveAndFlush(sessionSet);
         }
         return session;
+    }
+
+    private WorkoutSession persistCompletedSession(User owner) {
+        WorkoutSession session = persistSessionWithExercises(owner, 1);
+        SessionSet set = session.getExercises().get(0).getSets().get(0);
+        set.setCompleted(true);
+        sessionSetRepository.saveAndFlush(set);
+        return session;
+    }
+
+    private SessionSet addCompletedSet(SessionExercise sessionExercise) {
+        SessionSet completedSet = SessionSetBuilder.aSessionSet(testEntityFactory.faker())
+                .forSessionExercise(sessionExercise)
+                .withSetNumber(sessionExercise.getSetCount() + 1)
+                .withCompleted(true)
+                .build();
+        return sessionSetRepository.saveAndFlush(completedSet);
     }
 }
