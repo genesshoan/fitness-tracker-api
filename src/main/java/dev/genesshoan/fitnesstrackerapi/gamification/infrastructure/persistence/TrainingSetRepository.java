@@ -122,7 +122,8 @@ public class TrainingSetRepository {
                 WHERE se.exercise_id = :exerciseId
                     AND ws.user_id = :userId
                     AND ss.completed = true
-                ORDER BY ws.completed_at ASC NULLS LAST, se.position ASC, ss.set_number ASC
+                ORDER BY COALESCE(ws.completed_at, ws.started_at) ASC NULLS LAST,
+                    se.position ASC, ss.set_number ASC
             """;
 
         MapSqlParameterSource params =

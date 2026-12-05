@@ -101,8 +101,10 @@ public interface PersonalRecordRepository extends JpaRepository<PersonalRecord, 
      * @param setId the set that reached the value
      * @param sessionId the session that reached the value
      * @param achievedAt the instant the value was reached
+     * @return one if the value was inserted or improved the record, otherwise
+     *         zero
      */
-    default void upsert(
+    default int upsert(
             UUID id,
             UUID userId,
             UUID exerciseId,
@@ -112,7 +114,8 @@ public interface PersonalRecordRepository extends JpaRepository<PersonalRecord, 
             UUID setId,
             UUID sessionId,
             Instant achievedAt) {
-        upsertWithMetricName(id, userId, exerciseId, metric.name(), weightKg, value, setId, sessionId, achievedAt);
+        return upsertWithMetricName(
+                id, userId, exerciseId, metric.name(), weightKg, value, setId, sessionId, achievedAt);
     }
 
     /**
@@ -131,6 +134,8 @@ public interface PersonalRecordRepository extends JpaRepository<PersonalRecord, 
      * @param setId the set that reached the value
      * @param sessionId the session that reached the value
      * @param achievedAt the instant the value was reached
+     * @return one if the value was inserted or improved the record, otherwise
+     *         zero
      */
     @Modifying
     @Query(value = """
@@ -155,8 +160,9 @@ public interface PersonalRecordRepository extends JpaRepository<PersonalRecord, 
                             ELSE personal_records.achieved_at
                         END,
                         updated_at = NOW()
+                    WHERE EXCLUDED.value > personal_records.value
                     """, nativeQuery = true)
-    void upsertWithMetricName(
+    int upsertWithMetricName(
             @Param("id") UUID id,
             @Param("userId") UUID userId,
             @Param("exerciseId") UUID exerciseId,
