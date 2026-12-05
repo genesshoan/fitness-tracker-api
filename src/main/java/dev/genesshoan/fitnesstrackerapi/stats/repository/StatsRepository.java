@@ -145,6 +145,8 @@ public class StatsRepository {
                         FROM workout_sessions
                         WHERE user_id = :userId
                             AND status = :completedStatus
+                            AND completed_at IS NOT NULL
+                            AND started_at IS NOT NULL
                             AND completed_at >= started_at) AS total_training_seconds,
                     (SELECT COALESCE(SUM(distance_km), 0) FROM completed_sets) AS total_distance_km,
                     (SELECT COUNT(DISTINCT exercise_id) FROM completed_sets) AS distinct_exercises
