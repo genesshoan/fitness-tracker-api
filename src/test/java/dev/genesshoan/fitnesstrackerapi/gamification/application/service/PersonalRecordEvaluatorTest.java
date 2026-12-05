@@ -22,6 +22,7 @@ import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.TrainingSetRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.UserAchievementRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.projection.TrainingSetProjection;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +37,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -65,6 +67,22 @@ class PersonalRecordEvaluatorTest {
 
     @InjectMocks
     private PersonalRecordEvaluator personalRecordEvaluator;
+
+    @BeforeEach
+    void setUp() {
+        lenient()
+                .when(personalRecordRepository.upsert(
+                        any(UUID.class),
+                        any(UUID.class),
+                        any(UUID.class),
+                        any(PersonalRecordMetric.class),
+                        org.mockito.ArgumentMatchers.nullable(Double.class),
+                        anyDouble(),
+                        any(UUID.class),
+                        any(UUID.class),
+                        any(Instant.class)))
+                .thenReturn(1);
+    }
 
     @Test
     @DisplayName("Should unlock the record achievements and store the records when a set beats them")
@@ -205,6 +223,46 @@ class PersonalRecordEvaluatorTest {
     }
 
     @Test
+    @DisplayName("Should not record a PR event when the database rejects a stale candidate")
+    void evaluateSets_ShouldIgnoreARecordNotAcceptedByTheDatabase() {
+        // Given
+        UUID userId = UUID.randomUUID();
+        UUID exerciseId = UUID.randomUUID();
+        UUID setId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        AchievementDefinition definition =
+                recordDefinition("PR_MAX_DISTANCE_PER_EXERCISE", AchievementScope.PER_EXERCISE);
+        definition.setMetric(AchievementMetric.MAX_DISTANCE);
+
+        when(achievementDefinitionRepository.findByRuleTypeAndActiveTrue(RuleType.PERSONAL_RECORD))
+                .thenReturn(List.of(definition));
+        when(achievementStateLoader.load(eq(userId), any())).thenReturn(Map.of());
+        when(personalRecordRepository.findByUserIdAndExerciseIdIn(eq(userId), any()))
+                .thenReturn(List.of());
+        when(personalRecordRepository.upsert(
+                        any(UUID.class),
+                        eq(userId),
+                        eq(exerciseId),
+                        eq(PersonalRecordMetric.MAX_DISTANCE),
+                        isNull(),
+                        eq(120.0),
+                        eq(setId),
+                        eq(sessionId),
+                        eq(PERFORMED_AT)))
+                .thenReturn(0);
+
+        // When
+        List<UnlockedAchievementResult> unlocked =
+                personalRecordEvaluator.evaluateSets(userId, List.of(distanceSet(setId, exerciseId, sessionId, 120.0)));
+
+        // Then
+        assertThat(unlocked).isEmpty();
+        verify(personalRecordHistoryRepository, never()).save(any(PersonalRecordHistory.class));
+        verify(userAchievementRepository, never())
+                .upsert(any(), any(), any(), any(), any(), anyBoolean(), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("Should keep a record per weight for the repetitions metric")
     void evaluateSets_ShouldStoreTheRepetitionsRecordPerWeight() {
         // Given
@@ -323,5 +381,9 @@ class PersonalRecordEvaluatorTest {
 
     private TrainingSetProjection weightSet(UUID setId, UUID exerciseId, UUID sessionId, double weightKg, int reps) {
         return new TrainingSetProjection(setId, exerciseId, sessionId, reps, weightKg, null, null, PERFORMED_AT);
+    }
+
+    private TrainingSetProjection distanceSet(UUID setId, UUID exerciseId, UUID sessionId, double distanceKm) {
+        return new TrainingSetProjection(setId, exerciseId, sessionId, null, null, null, distanceKm, PERFORMED_AT);
     }
 }

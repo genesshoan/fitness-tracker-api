@@ -92,7 +92,7 @@ public class PersonalRecordEvaluator {
                     continue;
                 }
 
-                personalRecordRepository.upsert(
+                int updated = personalRecordRepository.upsert(
                         UUID.randomUUID(),
                         userId,
                         set.exerciseId(),
@@ -102,6 +102,10 @@ public class PersonalRecordEvaluator {
                         set.setId(),
                         set.sessionId(),
                         set.performedAt());
+                if (updated == 0) {
+                    continue;
+                }
+
                 personalRecordHistoryRepository.save(PersonalRecordHistory.builder()
                         .userId(userId)
                         .exerciseId(set.exerciseId())

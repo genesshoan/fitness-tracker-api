@@ -34,7 +34,7 @@ public class PersonalRecordRepositoryTest extends AbstractPostgresTest {
         var exercise = testEntityFactory.createAndPersistExercise();
 
         // When
-        personalRecordRepository.upsert(
+        var affected = personalRecordRepository.upsert(
                 UUID.randomUUID(),
                 user.getId(),
                 exercise.getId(),
@@ -48,6 +48,7 @@ public class PersonalRecordRepositoryTest extends AbstractPostgresTest {
         entityManager.clear();
 
         // Then
+        assertThat(affected).isEqualTo(1);
         var result = personalRecordRepository.findByUserIdAndExerciseIdAndMetricAndWeight(
                 user.getId(), exercise.getId(), PersonalRecordMetric.MAX_WEIGHT, null);
         assertThat(result).isPresent();
@@ -75,7 +76,7 @@ public class PersonalRecordRepositoryTest extends AbstractPostgresTest {
                 Instant.now());
 
         // When
-        personalRecordRepository.upsert(
+        var affected = personalRecordRepository.upsert(
                 UUID.randomUUID(),
                 user.getId(),
                 exercise.getId(),
@@ -89,6 +90,7 @@ public class PersonalRecordRepositoryTest extends AbstractPostgresTest {
         entityManager.clear();
 
         // Then
+        assertThat(affected).isZero();
         var result = personalRecordRepository.findByUserIdAndExerciseIdAndMetricAndWeight(
                 user.getId(), exercise.getId(), PersonalRecordMetric.MAX_WEIGHT, null);
         assertThat(result).isPresent();
@@ -120,7 +122,7 @@ public class PersonalRecordRepositoryTest extends AbstractPostgresTest {
                 Instant.now());
 
         // When
-        personalRecordRepository.upsert(
+        var affected = personalRecordRepository.upsert(
                 UUID.randomUUID(),
                 user.getId(),
                 exercise.getId(),
@@ -134,6 +136,7 @@ public class PersonalRecordRepositoryTest extends AbstractPostgresTest {
         entityManager.clear();
 
         // Then
+        assertThat(affected).isEqualTo(1);
         var result = personalRecordRepository.findByUserIdAndExerciseIdAndMetricAndWeight(
                 user.getId(), exercise.getId(), PersonalRecordMetric.MAX_WEIGHT, null);
         assertThat(result).isPresent();
