@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import dev.genesshoan.fitnesstrackerapi.common.calculator.OneRepMaxCalculator;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.UnlockedAchievementResult;
@@ -20,6 +21,7 @@ import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordMetric
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.RuleType;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.UserAchievement;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.AchievementDefinitionRepository;
+import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordEvaluationLockRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordHistoryRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.TrainingSetRepository;
@@ -45,6 +47,7 @@ public class PersonalRecordEvaluator {
 
     private final AchievementDefinitionRepository achievementDefinitionRepository;
     private final UserAchievementRepository userAchievementRepository;
+    private final PersonalRecordEvaluationLockRepository recordEvaluationLockRepository;
     private final PersonalRecordRepository personalRecordRepository;
     private final PersonalRecordHistoryRepository personalRecordHistoryRepository;
     private final TrainingSetRepository trainingSetRepository;
@@ -58,11 +61,18 @@ public class PersonalRecordEvaluator {
      * @param sets the sets to evaluate, in the order they were performed
      * @return the achievements unlocked by the sets
      */
+    @Transactional
     public List<UnlockedAchievementResult> evaluateSets(UUID userId, List<TrainingSetProjection> sets) {
 
         if (sets.isEmpty()) {
             return List.of();
         }
+
+        recordEvaluationLockRepository.lockUserForRecordEvaluation(userId);
+        return evaluateSetsAfterLock(userId, sets);
+    }
+
+    private List<UnlockedAchievementResult> evaluateSetsAfterLock(UUID userId, List<TrainingSetProjection> sets) {
 
         Set<UUID> exerciseIds =
                 sets.stream().map(TrainingSetProjection::exerciseId).collect(Collectors.toSet());
@@ -135,14 +145,16 @@ public class PersonalRecordEvaluator {
      * @param userId the user the records belong to
      * @param exerciseId the exercise whose records are recalculated
      */
+    @Transactional
     public void refreshExerciseRecords(UUID userId, UUID exerciseId) {
 
+        recordEvaluationLockRepository.lockUserForRecordEvaluation(userId);
         List<TrainingSetProjection> sets = trainingSetRepository.findCompletedSetsOfExercise(userId, exerciseId);
 
         personalRecordRepository.deleteByUserIdAndExerciseId(userId, exerciseId);
         personalRecordHistoryRepository.deleteByUserIdAndExerciseId(userId, exerciseId);
 
-        evaluateSets(userId, sets);
+        evaluateSetsAfterLock(userId, sets);
     }
 
     private List<UnlockedAchievementResult> unlockAchievements(

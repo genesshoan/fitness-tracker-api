@@ -38,12 +38,25 @@ public interface SessionExerciseMapper {
         return toSessionExerciseResponse(sessionExercise, Map.of(), Map.of());
     }
 
+    @Named("withoutAchievementsWithPersonalRecords")
+    default SessionExerciseResponse toResponseWithoutAchievementsWithPersonalRecords(
+            SessionExercise sessionExercise, @Context Map<UUID, List<PersonalRecordResponse>> personalRecordsBySetId) {
+        return toSessionExerciseResponse(sessionExercise, Map.of(), personalRecordsBySetId);
+    }
+
     @Mapping(source = "id", target = "exerciseId")
     SessionExercisePosition toSessionExercisePosition(SessionExercise sessionExercise);
 
     List<SessionExercisePosition> toSessionExercisePositionList(List<SessionExercise> exercises);
 
-    @Mapping(target = "newExercise", qualifiedByName = "withoutAchievements")
+    @Mapping(target = "newExercise", qualifiedByName = "withoutAchievementsWithPersonalRecords")
     SessionExerciseAddedResponse toSessionExerciseAddedResponse(
-            SessionExercise newExercise, List<SessionExercise> shiftedPositions);
+            SessionExercise newExercise,
+            List<SessionExercise> shiftedPositions,
+            @Context Map<UUID, List<PersonalRecordResponse>> personalRecordsBySetId);
+
+    default SessionExerciseAddedResponse toSessionExerciseAddedResponse(
+            SessionExercise newExercise, List<SessionExercise> shiftedPositions) {
+        return toSessionExerciseAddedResponse(newExercise, shiftedPositions, Map.of());
+    }
 }

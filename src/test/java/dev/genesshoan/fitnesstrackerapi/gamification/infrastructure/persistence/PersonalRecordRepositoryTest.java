@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
+import org.springframework.context.annotation.Import;
 
 import dev.genesshoan.fitnesstrackerapi.base.AbstractPostgresTest;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordMetric;
@@ -15,16 +16,28 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Import(PersonalRecordEvaluationLockRepository.class)
 public class PersonalRecordRepositoryTest extends AbstractPostgresTest {
 
     @Autowired
     PersonalRecordRepository personalRecordRepository;
 
     @Autowired
+    PersonalRecordEvaluationLockRepository recordEvaluationLockRepository;
+
+    @Autowired
     TestEntityFactory testEntityFactory;
 
     @Autowired
     TestEntityManager entityManager;
+
+    @Test
+    @DisplayName("Should acquire the record evaluation lock for an existing user")
+    void lockUserForRecordEvaluation_ShouldLockExistingUser() {
+        var user = testEntityFactory.createAndPersistUser();
+
+        recordEvaluationLockRepository.lockUserForRecordEvaluation(user.getId());
+    }
 
     @Test
     @DisplayName("Should create the record on the first value")
