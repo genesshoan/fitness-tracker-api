@@ -25,8 +25,8 @@ class TrainingSetRepositoryTest extends AbstractPostgresTest {
     private TestEntityFactory testEntityFactory;
 
     @Test
-    @DisplayName("Should order completed sets by the timestamp used for their history")
-    void findCompletedSetsOfExercise_ShouldOrderInProgressSessionsByStartTime() {
+    @DisplayName("Should order completed sets by their completion timestamps")
+    void findCompletedSetsOfExercise_ShouldOrderBySetCompletionTime() {
         // Given
         var user = testEntityFactory.createAndPersistUser();
         var exercise = testEntityFactory.createAndPersistExercise();
@@ -38,6 +38,8 @@ class TrainingSetRepositoryTest extends AbstractPostgresTest {
                         .forUser(user)
                         .withStatus(SessionStatus.IN_PROGRESS)
                         .withStartedAt(earlierStartedAt));
+        Instant secondSetCompletedAt = earlierStartedAt.plusSeconds(60);
+        Instant firstSetCompletedAt = earlierStartedAt.plusSeconds(120);
         var completedSession = testEntityFactory.createAndPersistWorkoutSession(
                 WorkoutSessionBuilder.aWorkoutSession(testEntityFactory.faker())
                         .forUser(user)
@@ -47,20 +49,36 @@ class TrainingSetRepositoryTest extends AbstractPostgresTest {
 
         var inProgressExercise = testEntityFactory.createAndPersistSessionExercise(inProgressSession, exercise);
         var completedExercise = testEntityFactory.createAndPersistSessionExercise(completedSession, exercise);
-        var inProgressSet =
+        var secondCompletedSet =
                 testEntityFactory.createAndPersistSessionSet(SessionSetBuilder.aSessionSet(testEntityFactory.faker())
                         .forSessionExercise(inProgressExercise)
-                        .withCompleted(true));
-        var completedSet =
+                        .withSetNumber(2)
+                        .withCompleted(true)
+                        .withCompletedAt(secondSetCompletedAt));
+        var firstCompletedSet =
+                testEntityFactory.createAndPersistSessionSet(SessionSetBuilder.aSessionSet(testEntityFactory.faker())
+                        .forSessionExercise(inProgressExercise)
+                        .withSetNumber(1)
+                        .withCompleted(true)
+                        .withCompletedAt(firstSetCompletedAt));
+        var laterSessionSet =
                 testEntityFactory.createAndPersistSessionSet(SessionSetBuilder.aSessionSet(testEntityFactory.faker())
                         .forSessionExercise(completedExercise)
-                        .withCompleted(true));
+                        .withCompleted(true)
+                        .withCompletedAt(laterCompletedAt));
 
         // When
         var sets = trainingSetRepository.findCompletedSetsOfExercise(user.getId(), exercise.getId());
 
         // Then
-        assertThat(sets).extracting(set -> set.setId()).containsExactly(inProgressSet.getId(), completedSet.getId());
-        assertThat(sets).extracting(set -> set.performedAt()).containsExactly(earlierStartedAt, laterCompletedAt);
+        assertThat(sets)
+                .extracting(set -> set.setId())
+                .containsExactly(secondCompletedSet.getId(), firstCompletedSet.getId(), laterSessionSet.getId());
+        assertThat(sets)
+                .extracting(set -> set.completedAt())
+                .containsExactly(secondSetCompletedAt, firstSetCompletedAt, laterCompletedAt);
+        assertThat(sets)
+                .extracting(set -> set.performedAt())
+                .containsExactly(earlierStartedAt, earlierStartedAt, laterCompletedAt);
     }
 }

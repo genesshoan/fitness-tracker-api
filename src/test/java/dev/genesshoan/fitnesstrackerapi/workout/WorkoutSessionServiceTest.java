@@ -980,6 +980,7 @@ class WorkoutSessionServiceTest {
                     .withReps(10)
                     .withWeightKg(15.0)
                     .withCompleted(true)
+                    .withCompletedAt(Instant.parse("2026-01-01T10:00:00Z"))
                     .build();
             SessionExercise sessionExercise = SessionExerciseBuilder.aSessionExercise(FAKER)
                     .withSets(List.of(sessionSet))
@@ -1015,6 +1016,7 @@ class WorkoutSessionServiceTest {
                     sessionId, sessionExercise.getId(), sessionSetId, userId);
 
             assertThat(sessionSet.isCompleted()).isFalse();
+            assertThat(sessionSet.getCompletedAt()).isNull();
             assertThat(sessionSet.getReps()).isEqualTo(10);
             assertThat(sessionSet.getWeightKg()).isEqualTo(15.0);
             assertThat(result.setNumber()).isEqualTo(1);
@@ -1134,6 +1136,7 @@ class WorkoutSessionServiceTest {
                     sessionId, sessionExercise.getId(), sessionSetId, userId);
 
             assertThat(sessionSet.isCompleted()).isTrue();
+            assertThat(sessionSet.getCompletedAt()).isNotNull();
             assertThat(sessionSet.getReps()).isEqualTo(10);
             assertThat(sessionSet.getWeightKg()).isEqualTo(15.0);
             assertThat(result.setNumber()).isEqualTo(1);
@@ -1714,6 +1717,8 @@ class WorkoutSessionServiceTest {
                 .isEqualTo(8);
         assertThat(savedSession.getExercises().get(0).getSets().get(0).getWeightKg())
                 .isEqualTo(40.0);
+        assertThat(savedSession.getExercises().get(0).getSets().get(0).getCompletedAt())
+                .isNotNull();
         assertThat(savedSession.getExercises().get(1).getSets().get(0).getSetNumber())
                 .isEqualTo(1);
         assertThat(savedSession.getExercises().get(1).getSets().get(0).getDurationSeconds())

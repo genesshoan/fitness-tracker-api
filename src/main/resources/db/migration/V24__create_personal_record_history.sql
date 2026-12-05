@@ -1,3 +1,10 @@
+ALTER TABLE session_sets
+    ADD COLUMN completed_at TIMESTAMP WITH TIME ZONE;
+
+UPDATE session_sets
+SET completed_at = updated_at
+WHERE completed = true;
+
 CREATE TABLE personal_record_history
 (
     id          UUID                     NOT NULL DEFAULT uuidv7(),

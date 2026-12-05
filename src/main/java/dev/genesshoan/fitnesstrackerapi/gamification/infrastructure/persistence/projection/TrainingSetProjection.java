@@ -14,6 +14,7 @@ import java.util.UUID;
  * @param weightKg the lifted weight
  * @param durationSeconds the performed duration
  * @param distanceKm the covered distance
+ * @param completedAt the instant this set was completed
  * @param performedAt the instant the training happened
  */
 public record TrainingSetProjection(
@@ -24,4 +25,18 @@ public record TrainingSetProjection(
         Double weightKg,
         Integer durationSeconds,
         Double distanceKm,
-        Instant performedAt) {}
+        Instant completedAt,
+        Instant performedAt) {
+
+    public TrainingSetProjection(
+            UUID setId,
+            UUID exerciseId,
+            UUID sessionId,
+            Integer reps,
+            Double weightKg,
+            Integer durationSeconds,
+            Double distanceKm,
+            Instant performedAt) {
+        this(setId, exerciseId, sessionId, reps, weightKg, durationSeconds, distanceKm, performedAt, performedAt);
+    }
+}

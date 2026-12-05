@@ -1,5 +1,6 @@
 package dev.genesshoan.fitnesstrackerapi.testdata.builder;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import dev.genesshoan.fitnesstrackerapi.workout.domain.SessionExercise;
@@ -15,6 +16,7 @@ public class SessionSetBuilder {
     private Integer durationSeconds;
     private Double distanceKm;
     private boolean completed = false;
+    private Instant completedAt;
     private SessionExercise sessionExercise;
 
     public SessionSetBuilder(Faker faker) {
@@ -60,6 +62,11 @@ public class SessionSetBuilder {
         return this;
     }
 
+    public SessionSetBuilder withCompletedAt(Instant completedAt) {
+        this.completedAt = completedAt;
+        return this;
+    }
+
     public SessionSetBuilder forSessionExercise(SessionExercise sessionExercise) {
         this.sessionExercise = sessionExercise;
         return this;
@@ -74,6 +81,7 @@ public class SessionSetBuilder {
                 .durationSeconds(durationSeconds)
                 .distanceKm(distanceKm)
                 .completed(completed)
+                .completedAt(completedAt)
                 .build();
 
         if (sessionExercise != null) {

@@ -184,7 +184,13 @@ public class WorkoutSessionService {
 
         Map<UUID, LastSetProjection> defaultsByExercise = getDefaultsByExercise(dto.exercises(), userId);
 
-        buildSessionExercises(dto.exercises(), workoutSession, exercises, defaultsByExercise, userId);
+        buildSessionExercises(
+                dto.exercises(),
+                workoutSession,
+                exercises,
+                defaultsByExercise,
+                userId,
+                workoutSession.getCompletedAt());
 
         WorkoutSession saved = workoutSessionRepository.save(workoutSession);
 
@@ -323,7 +329,7 @@ public class WorkoutSessionService {
 
         Map<UUID, LastSetProjection> defaultByExercise = getDefaultsByExercise(List.of(dto), userId);
 
-        SessionExercise sessionExercise = buildSessionExercise(dto, exercise, defaultByExercise, userId);
+        SessionExercise sessionExercise = buildSessionExercise(dto, exercise, defaultByExercise, userId, null);
 
         session.addExerciseAt(sessionExercise, dto.position());
 
@@ -466,7 +472,7 @@ public class WorkoutSessionService {
                     + sessionExercise.getExercise().getCategory());
         }
 
-        SessionSet sessionSet = buildSessionSet(effectiveDto, sessionExercise.getSetCount() + 1);
+        SessionSet sessionSet = buildSessionSet(effectiveDto, sessionExercise.getSetCount() + 1, null);
 
         sessionExercise.addSet(sessionSet);
 
@@ -510,6 +516,11 @@ public class WorkoutSessionService {
         boolean metricsChanged = hasDifferentMetrics(sessionSet, dto);
 
         applySessionSetUpdate(sessionSet, dto);
+        if (!wasCompleted && sessionSet.isCompleted()) {
+            sessionSet.setCompletedAt(Instant.now());
+        } else if (wasCompleted && !sessionSet.isCompleted()) {
+            sessionSet.setCompletedAt(null);
+        }
 
         List<UnlockedAchievementResult> unlocked = List.of();
 
@@ -552,6 +563,7 @@ public class WorkoutSessionService {
         }
 
         sessionSet.setCompleted(true);
+        sessionSet.setCompletedAt(Instant.now());
 
         sessionSetRepository.flush();
 
@@ -594,6 +606,7 @@ public class WorkoutSessionService {
         }
 
         sessionSet.setCompleted(false);
+        sessionSet.setCompletedAt(null);
 
         sessionSetRepository.flush();
 
@@ -804,20 +817,25 @@ public class WorkoutSessionService {
             WorkoutSession workoutSession,
             Map<UUID, Exercise> exercises,
             Map<UUID, LastSetProjection> defaultSets,
-            UUID userId) {
+            UUID userId,
+            Instant completedAt) {
 
         for (int i = 0; i < exerciseRequests.size(); i++) {
             SessionExerciseRequest dto = exerciseRequests.get(i);
             Exercise exercise = exercises.get(dto.exerciseId());
 
-            SessionExercise sessionExercise = buildSessionExercise(dto, exercise, defaultSets, userId);
+            SessionExercise sessionExercise = buildSessionExercise(dto, exercise, defaultSets, userId, completedAt);
 
             workoutSession.addExerciseAt(sessionExercise, i + 1);
         }
     }
 
     private SessionExercise buildSessionExercise(
-            SessionExerciseRequest dto, Exercise exercise, Map<UUID, LastSetProjection> defaultSets, UUID userId) {
+            SessionExerciseRequest dto,
+            Exercise exercise,
+            Map<UUID, LastSetProjection> defaultSets,
+            UUID userId,
+            Instant completedAt) {
 
         SessionExercise sessionExercise =
                 SessionExercise.builder().notes(dto.notes()).exercise(exercise).build();
@@ -826,13 +844,13 @@ public class WorkoutSessionService {
                 dto.sets().isEmpty() ? List.of(resolveDefaultSetForNewExercise(exercise, defaultSets)) : dto.sets();
 
         for (int i = 0; i < sets.size(); i++) {
-            sessionExercise.addSet(buildSessionSet(sets.get(i), i + 1));
+            sessionExercise.addSet(buildSessionSet(sets.get(i), i + 1, completedAt));
         }
 
         return sessionExercise;
     }
 
-    private SessionSet buildSessionSet(SessionSetRequest dto, int setNumber) {
+    private SessionSet buildSessionSet(SessionSetRequest dto, int setNumber, Instant completedAt) {
 
         return SessionSet.builder()
                 .setNumber(setNumber)
@@ -841,6 +859,7 @@ public class WorkoutSessionService {
                 .durationSeconds(dto.durationSeconds())
                 .distanceKm(dto.distanceKm())
                 .completed(dto.completed())
+                .completedAt(dto.completed() ? completedAt == null ? Instant.now() : completedAt : null)
                 .build();
     }
 
