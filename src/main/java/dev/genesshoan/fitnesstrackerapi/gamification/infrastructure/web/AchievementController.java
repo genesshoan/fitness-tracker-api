@@ -66,13 +66,10 @@ public class AchievementController {
                     AchievementCategory category,
             @Parameter(description = "Keep only the achievements the user unlocked")
                     @RequestParam(defaultValue = "false")
-                    boolean unlockedOnly,
-            @Parameter(description = "Keep only the unlocks the user has not seen yet")
-                    @RequestParam(defaultValue = "false")
-                    boolean unseenOnly) {
+                    boolean unlockedOnly) {
 
-        return ResponseEntity.ok(achievementMapper.toResponses(
-                achievementQueryService.getCatalog(userId, category, unlockedOnly, unseenOnly)));
+        return ResponseEntity.ok(
+                achievementMapper.toResponses(achievementQueryService.getCatalog(userId, category, unlockedOnly)));
     }
 
     @Operation(
@@ -112,8 +109,7 @@ public class AchievementController {
 
     @Operation(
             summary = "Get the state of the collection",
-            description =
-                    "Get how many achievements the user unlocked, how many are unseen, and which ones are closest")
+            description = "Get how many achievements the user unlocked and which ones are closest")
     @ApiResponses({
         @ApiResponse(
                 responseCode = "200",

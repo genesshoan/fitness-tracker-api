@@ -59,13 +59,6 @@ public class AchievementDefinition extends BaseEntity {
     private AchievementCategory category;
 
     /**
-     * The visual rarity of the achievement.
-     */
-    @Column(nullable = false, length = 16)
-    @Enumerated(EnumType.STRING)
-    private AchievementTier tier;
-
-    /**
      * The kind of rule that unlocks the achievement.
      */
     @Column(nullable = false, length = 24)
@@ -98,12 +91,6 @@ public class AchievementDefinition extends BaseEntity {
     @Column(nullable = false, length = 16)
     @Enumerated(EnumType.STRING)
     private AchievementScope scope;
-
-    /**
-     * Key of the image that represents the achievement.
-     */
-    @Column(length = 128)
-    private String iconKey;
 
     /**
      * Position of the achievement in the catalog.

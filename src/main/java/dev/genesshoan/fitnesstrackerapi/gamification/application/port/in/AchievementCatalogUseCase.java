@@ -20,12 +20,9 @@ public interface AchievementCatalogUseCase {
      *        category
      * @param unlockedOnly whether to keep only the achievements the user
      *        unlocked
-     * @param unseenOnly whether to keep only the unlocks the user has not seen
-     *        yet
      * @return the catalog with the state of the user
      */
-    List<AchievementCatalogResult> getCatalog(
-            UUID userId, AchievementCategory category, boolean unlockedOnly, boolean unseenOnly);
+    List<AchievementCatalogResult> getCatalog(UUID userId, AchievementCategory category, boolean unlockedOnly);
 
     /**
      * Returns the entries of one achievement of the catalog with the state of

@@ -11,7 +11,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *
  * @param totalAvailable the number of achievements in the catalog
  * @param totalUnlocked the number of achievements the user unlocked
- * @param unseenCount the number of unlocks the user has not seen yet
  * @param byCategory the unlocked and total counts of every category
  * @param next the achievements the user is closest to unlocking
  */
@@ -22,9 +21,6 @@ public record AchievementSummaryResponse(
 
         @Schema(description = "Number of achievements the user unlocked", example = "12")
         long totalUnlocked,
-
-        @Schema(description = "Number of unlocks the user has not seen yet", example = "2")
-        long unseenCount,
 
         @Schema(description = "Unlocked and total counts of every category")
         Map<AchievementCategory, AchievementCategorySummary> byCategory,

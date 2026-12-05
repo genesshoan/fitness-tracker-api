@@ -172,7 +172,7 @@ public class PersonalRecordEvaluator {
                             .build());
 
             unlocked.add(new UnlockedAchievementResult(
-                    id, definition.getCode(), definition.getName(), definition.getTier(), scopeExerciseId, unlockedAt));
+                    id, definition.getCode(), definition.getName(), scopeExerciseId, unlockedAt));
         }
 
         return unlocked;

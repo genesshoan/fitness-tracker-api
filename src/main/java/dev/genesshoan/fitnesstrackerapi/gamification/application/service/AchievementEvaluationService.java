@@ -116,7 +116,7 @@ public class AchievementEvaluationService implements EvaluateAchievementsUseCase
 
             if (reached && !alreadyUnlocked) {
                 unlocked.add(new UnlockedAchievementResult(
-                        id, definition.getCode(), definition.getName(), definition.getTier(), null, unlockedAt));
+                        id, definition.getCode(), definition.getName(), null, unlockedAt));
             }
         }
 
