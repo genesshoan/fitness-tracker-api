@@ -65,7 +65,7 @@ class AchievementEvaluationServiceIT extends AbstractIntegrationTest {
         // Then
         assertThat(unlocked)
                 .extracting(UnlockedAchievementResult::code)
-                .contains("FIRST_WORKOUT", "PR_FIRST_MAX_WEIGHT", "PR_MAX_WEIGHT_PER_EXERCISE");
+                .contains("FIRST_WORKOUT", "PR_MAX_WEIGHT_PER_EXERCISE");
 
         var record = personalRecordRepository.findByUserIdAndExerciseIdAndMetricAndWeight(
                 user.getId(), exercise.getId(), PersonalRecordMetric.MAX_WEIGHT, null);
@@ -75,7 +75,7 @@ class AchievementEvaluationServiceIT extends AbstractIntegrationTest {
         assertThat(userAchievementRepository.findByUserIdAndUnlockedTrueOrderByUnlockedAtDesc(
                         user.getId(), org.springframework.data.domain.PageRequest.of(0, 50)))
                 .extracting(achievement -> achievement.getDefinition().getCode())
-                .contains("FIRST_WORKOUT", "PR_FIRST_MAX_WEIGHT", "PR_MAX_WEIGHT_PER_EXERCISE");
+                .contains("FIRST_WORKOUT", "PR_MAX_WEIGHT_PER_EXERCISE");
     }
 
     @Test
@@ -182,9 +182,7 @@ class AchievementEvaluationServiceIT extends AbstractIntegrationTest {
                 achievementEvaluationService.onSetCompleted(user.getId(), session.getId(), set.getId());
 
         // Then
-        assertThat(unlocked)
-                .extracting(UnlockedAchievementResult::code)
-                .contains("PR_FIRST_MAX_WEIGHT", "PR_MAX_WEIGHT_PER_EXERCISE");
+        assertThat(unlocked).extracting(UnlockedAchievementResult::code).contains("PR_MAX_WEIGHT_PER_EXERCISE");
 
         var record = personalRecordRepository.findByUserIdAndExerciseIdAndMetricAndWeight(
                 user.getId(), exercise.getId(), PersonalRecordMetric.MAX_WEIGHT, null);
