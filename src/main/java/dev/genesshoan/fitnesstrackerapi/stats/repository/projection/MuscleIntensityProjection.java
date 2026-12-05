@@ -5,7 +5,7 @@ import java.util.UUID;
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.BodyRegion;
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.ImpactLevel;
 
-/** JDBC projection for raw muscle stimulus grouped by impact level. */
+/** JDBC projection for effective-set counts grouped by impact level. */
 public record MuscleIntensityProjection(
         UUID muscleId,
         String name,

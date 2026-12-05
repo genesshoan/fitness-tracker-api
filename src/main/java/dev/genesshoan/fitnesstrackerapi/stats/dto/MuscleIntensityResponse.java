@@ -1,17 +1,17 @@
 package dev.genesshoan.fitnesstrackerapi.stats.dto;
 
-/** Muscle intensity response for an inclusive local-date range. */
+/** Muscle intensity response for a session or inclusive local-date range. */
 import java.time.LocalDate;
 import java.util.List;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-@Schema(description = "Range-relative muscle intensity visualization data")
+@Schema(description = "Relative effective-set heatmap data for the requested result")
 public record MuscleIntensityResponse(
-        @Schema(description = "Inclusive start of the selected date range", example = "2026-09-01")
+        @Schema(description = "Inclusive start of the selected date range; null for a session", example = "2026-09-01")
         LocalDate from,
 
-        @Schema(description = "Inclusive end of the selected date range", example = "2026-09-30")
+        @Schema(description = "Inclusive end of the selected date range; null for a session", example = "2026-09-30")
         LocalDate to,
 
         @Schema(description = "Base assets used to render the muscle visualization")

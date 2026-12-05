@@ -12,7 +12,6 @@ import org.springframework.stereotype.Repository;
 
 import dev.genesshoan.fitnesstrackerapi.common.domain.SessionStatus;
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.BodyRegion;
-import dev.genesshoan.fitnesstrackerapi.exercise.domain.Category;
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.ImpactLevel;
 import dev.genesshoan.fitnesstrackerapi.stats.repository.projection.DashboardActivityProjection;
 import dev.genesshoan.fitnesstrackerapi.stats.repository.projection.ExerciseProgressProjection;
@@ -385,118 +384,53 @@ public class StatsRepository {
     }
 
     /**
-     * Aggregates modality-specific set stimulus for every catalog muscle and
-     * impact level within the half-open {@code [from, toExclusive)} interval.
-     *
-     * <p>This is the first of two required normalization stages: every modality is scaled
-     * against its own per-category maximum so strength volume, cardio
-     * duration/distance, and mobility duration stay comparable across modalities.
-     * {@code StatsService} then applies the second stage, which answers "relative to
-     * my strongest muscle in the window". The resulting intensity is an
-     * application-level visualization heuristic, not a physiological claim.
+     * Counts completed sets by catalog muscle and impact level within the
+     * half-open {@code [from, toExclusive)} interval. {@code StatsService}
+     * weights each impact level and normalizes the results relative to the
+     * highest-scoring muscle.
      */
     public List<MuscleIntensityProjection> getMuscleIntensity(UUID userId, Instant from, Instant toExclusive) {
+        return queryMuscleIntensity(userId, from, toExclusive, null);
+    }
 
+    public List<MuscleIntensityProjection> getSessionMuscleIntensity(UUID sessionId, UUID userId) {
+        return queryMuscleIntensity(userId, null, null, sessionId);
+    }
+
+    private List<MuscleIntensityProjection> queryMuscleIntensity(
+            UUID userId, Instant from, Instant toExclusive, UUID sessionId) {
+
+        String sessionFilter = sessionId == null
+                ? "ws.status = :completedStatus AND ws.completed_at >= :from AND ws.completed_at < :to"
+                : "ws.id = :sessionId";
+        String muscleFilter = sessionId == null ? "TRUE" : """
+                EXISTS (
+                    SELECT 1
+                    FROM workout_sessions ws
+                    WHERE ws.id = :sessionId
+                        AND ws.user_id = :userId
+                )
+                """;
         String sql = """
                 WITH qualifying_sets AS (
                     SELECT
                         em.muscle_id,
-                        em.impact_level,
-                        e.category,
-                        ss.reps,
-                        ss.weight_kg,
-                        ss.duration_seconds,
-                        ss.distance_km
+                        em.impact_level
                     FROM session_sets ss
                     JOIN session_exercises se ON ss.session_exercise_id = se.id
                     JOIN workout_sessions ws ON se.session_id = ws.id
-                    JOIN exercises e ON se.exercise_id = e.id
-                    JOIN exercise_muscles em ON e.id = em.exercise_id
+                    JOIN exercise_muscles em ON se.exercise_id = em.exercise_id
                     JOIN muscles m ON em.muscle_id = m.id
                     WHERE ws.user_id = :userId
-                        AND ws.status = :completedStatus
-                        AND ws.completed_at >= :from
-                        AND ws.completed_at < :to
                         AND ss.completed = true
-                ),
-                maxima AS (
-                    SELECT
-                        MAX(
-                            CASE
-                                WHEN category = :strengthCategory AND reps > 0 AND weight_kg > 0
-                                THEN reps * weight_kg
-                            END
-                        ) AS max_strength_volume,
-                        MAX(
-                            CASE
-                                WHEN category = :cardioCategory AND duration_seconds > 0
-                                THEN duration_seconds
-                            END
-                        ) AS max_cardio_duration_seconds,
-                        MAX(
-                            CASE
-                                WHEN category = :cardioCategory AND distance_km > 0
-                                THEN distance_km
-                            END
-                        ) AS max_cardio_distance_km,
-                        MAX(
-                            CASE
-                                WHEN category = :mobilityCategory AND duration_seconds > 0
-                                THEN duration_seconds
-                            END
-                        ) AS max_mobility_duration_seconds
-                    FROM qualifying_sets
-                ),
-                calculated_sets AS (
-                    SELECT
-                        qs.muscle_id,
-                        qs.impact_level,
-                        CASE qs.category
-                            WHEN :strengthCategory THEN
-                                1.0 * (1.0 + LN(1.0 + GREATEST(COALESCE(qs.reps, 0), 0))) *
-                                CASE
-                                    WHEN qs.reps > 0 AND qs.weight_kg > 0
-                                    THEN (1.0 + LN(1.0 + (qs.reps * qs.weight_kg))) /
-                                        (1.0 + LN(1.0 + m.max_strength_volume))
-                                    ELSE 1.0
-                                END
-                            WHEN :cardioCategory THEN
-                                CASE
-                                    WHEN qs.duration_seconds > 0 OR qs.distance_km > 0
-                                    THEN GREATEST(
-                                        CASE
-                                            WHEN qs.duration_seconds > 0
-                                            THEN (1.0 + LN(1.0 + qs.duration_seconds)) /
-                                                (1.0 + LN(1.0 + m.max_cardio_duration_seconds))
-                                            ELSE 0.0
-                                        END,
-                                        CASE
-                                            WHEN qs.distance_km > 0
-                                            THEN (1.0 + LN(1.0 + qs.distance_km)) /
-                                                (1.0 + LN(1.0 + m.max_cardio_distance_km))
-                                            ELSE 0.0
-                                        END
-                                    )
-                                    ELSE 1.0
-                                END
-                            WHEN :mobilityCategory THEN
-                                CASE
-                                    WHEN qs.duration_seconds > 0
-                                    THEN (1.0 + LN(1.0 + qs.duration_seconds)) /
-                                        (1.0 + LN(1.0 + m.max_mobility_duration_seconds))
-                                    ELSE 0.0
-                                END
-                            ELSE 0.0
-                        END AS stimulus
-                    FROM qualifying_sets qs
-                    CROSS JOIN maxima m
+                        AND %s
                 ),
                 aggregated_stimulus AS (
                     SELECT
                         muscle_id,
                         impact_level,
-                        SUM(stimulus) AS raw_stimulus
-                    FROM calculated_sets
+                        COUNT(*) AS raw_stimulus
+                    FROM qualifying_sets
                     GROUP BY muscle_id, impact_level
                 ),
                 muscle_assets_aggregated AS (
@@ -529,17 +463,18 @@ public class StatsRepository {
                     ON m.id = a.muscle_id
                 LEFT JOIN muscle_assets_aggregated maa
                     ON maa.muscle_id = m.id
+                WHERE %s
                 ORDER BY m.name ASC, m.id ASC
-            """;
+            """.formatted(sessionFilter, muscleFilter);
 
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("userId", userId)
-                .addValue("from", Timestamp.from(from))
-                .addValue("to", Timestamp.from(toExclusive))
-                .addValue("strengthCategory", Category.STRENGTH.name())
-                .addValue("cardioCategory", Category.CARDIO.name())
-                .addValue("mobilityCategory", Category.MOBILITY.name())
                 .addValue("completedStatus", SessionStatus.COMPLETED.name());
+        if (sessionId == null) {
+            params.addValue("from", Timestamp.from(from)).addValue("to", Timestamp.from(toExclusive));
+        } else {
+            params.addValue("sessionId", sessionId);
+        }
 
         return jdbcTemplate.query(sql, params, (rs, rowNum) -> {
             String impactLevel = rs.getString("impact_level");
@@ -553,74 +488,6 @@ public class StatsRepository {
                     impactLevel == null ? null : ImpactLevel.valueOf(impactLevel),
                     rs.getDouble("raw_stimulus"));
         });
-    }
-
-    public List<MuscleIntensityProjection> getSessionMuscleIntensity(UUID sessionId, UUID userId) {
-        String sql = """
-                WITH muscle_assets_aggregated AS (
-                    SELECT
-                        m.id AS muscle_id,
-                        MAX(ma.object_key) FILTER (WHERE ma.variant = 'MALE' AND ma.view = 'FRONT') AS front_object_key,
-                        MAX(ma.object_key) FILTER (WHERE ma.variant = 'MALE' AND ma.view = 'BACK') AS back_object_key
-                    FROM muscles m
-                    LEFT JOIN muscle_asset_mappings mam ON mam.muscle_id = m.id
-                    LEFT JOIN muscle_assets ma ON ma.id = mam.muscle_asset_id
-                    GROUP BY m.id
-                )
-                SELECT
-                    m.id AS muscle_id,
-                    m.name,
-                    m.slug,
-                    m.body_region,
-                    maa.front_object_key,
-                    maa.back_object_key,
-                    CASE MAX(
-                        CASE em.impact_level
-                            WHEN 'PRIMARY' THEN 10.0
-                            WHEN 'SECONDARY' THEN 6.0
-                            WHEN 'STABILIZER' THEN 3.0
-                            ELSE 0.0
-                        END
-                    )
-                        WHEN 10.0 THEN 'PRIMARY'
-                        WHEN 6.0 THEN 'SECONDARY'
-                        WHEN 3.0 THEN 'STABILIZER'
-                        ELSE 'STABILIZER'
-                    END AS impact_level,
-                    MAX(
-                        CASE em.impact_level
-                            WHEN 'PRIMARY' THEN 10.0
-                            WHEN 'SECONDARY' THEN 6.0
-                            WHEN 'STABILIZER' THEN 3.0
-                            ELSE 0.0
-                        END
-                    ) AS raw_stimulus
-                FROM session_exercises se
-                JOIN workout_sessions ws ON ws.id = se.session_id
-                JOIN exercise_muscles em ON em.exercise_id = se.exercise_id
-                JOIN muscles m ON m.id = em.muscle_id
-                LEFT JOIN muscle_assets_aggregated maa ON maa.muscle_id = m.id
-                WHERE se.session_id = :sessionId
-                    AND ws.user_id = :userId
-                GROUP BY m.id, m.name, m.slug, m.body_region, maa.front_object_key, maa.back_object_key
-                ORDER BY m.name ASC, m.id ASC
-                """;
-
-        MapSqlParameterSource params =
-                new MapSqlParameterSource().addValue("sessionId", sessionId).addValue("userId", userId);
-
-        return jdbcTemplate.query(
-                sql,
-                params,
-                (rs, rowNum) -> new MuscleIntensityProjection(
-                        (UUID) rs.getObject("muscle_id"),
-                        rs.getString("name"),
-                        rs.getString("slug"),
-                        BodyRegion.valueOf(rs.getString("body_region")),
-                        rs.getString("front_object_key"),
-                        rs.getString("back_object_key"),
-                        ImpactLevel.valueOf(rs.getString("impact_level")),
-                        rs.getDouble("raw_stimulus")));
     }
 
     private Integer toInteger(Object value) {

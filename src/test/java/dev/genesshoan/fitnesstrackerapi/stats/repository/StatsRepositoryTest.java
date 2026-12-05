@@ -6,7 +6,6 @@ import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.annotation.Transactional;
 
 import dev.genesshoan.fitnesstrackerapi.base.AbstractIntegrationTest;
 import dev.genesshoan.fitnesstrackerapi.common.domain.SessionStatus;
@@ -33,7 +32,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.data.Offset.offset;
 
 class StatsRepositoryTest extends AbstractIntegrationTest {
 
@@ -433,8 +431,8 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("Should aggregate strength stimulus by impact level with safe load handling")
-    void getMuscleIntensity_shouldAggregateStrengthStimulusByImpactLevel() {
+    @DisplayName("Should count completed sets by muscle and impact level")
+    void getMuscleIntensity_shouldCountCompletedSetsByImpactLevel() {
         Muscle targetMuscle = testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
                 .withName("Strength Muscle")
                 .withSlug("strength-muscle")
@@ -455,27 +453,17 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
         SessionExercise secondarySessionExercise = persistSessionExercise(session, secondaryExercise, 2);
         persistSet(secondarySessionExercise, 1, 5, null, null, null, true);
         persistSet(secondarySessionExercise, 2, 8, 0.0, null, null, true);
+        persistSet(secondarySessionExercise, 3, 10, 10.0, null, null, false);
 
         List<MuscleIntensityProjection> result = statsRepository.getMuscleIntensity(
                 user.getId(), completedAt.minusSeconds(1), completedAt.plusSeconds(1));
 
-        List<MuscleIntensityProjection> targetRows = result.stream()
-                .filter(projection -> projection.muscleId().equals(targetMuscle.getId()))
-                .toList();
-        assertThat(targetRows)
-                .extracting(MuscleIntensityProjection::impactLevel)
-                .containsExactlyInAnyOrder(ImpactLevel.PRIMARY, ImpactLevel.SECONDARY);
-        assertThat(targetRows)
-                .filteredOn(projection -> projection.impactLevel() == ImpactLevel.PRIMARY)
-                .singleElement()
-                .extracting(MuscleIntensityProjection::rawStimulus)
-                .satisfies(stimulus -> assertThat(stimulus).isCloseTo(1.0 + Math.log(1001.0), offset(1e-12)));
-        assertThat(targetRows)
-                .filteredOn(projection -> projection.impactLevel() == ImpactLevel.SECONDARY)
-                .singleElement()
-                .extracting(MuscleIntensityProjection::rawStimulus)
-                .satisfies(stimulus ->
-                        assertThat(stimulus).isCloseTo((1.0 + Math.log(6.0)) + (1.0 + Math.log(9.0)), offset(1e-12)));
+        assertThat(result)
+                .filteredOn(projection -> projection.muscleId().equals(targetMuscle.getId()))
+                .extracting(MuscleIntensityProjection::impactLevel, MuscleIntensityProjection::rawStimulus)
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple(ImpactLevel.PRIMARY, 1.0),
+                        org.assertj.core.groups.Tuple.tuple(ImpactLevel.SECONDARY, 2.0));
         assertThat(result)
                 .contains(new MuscleIntensityProjection(
                         zeroMuscle.getId(),
@@ -489,169 +477,75 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("Should keep very high strength volume finite and stronger than low volume")
-    void getMuscleIntensity_shouldBoundVeryHighStrengthVolume() {
-        Muscle highVolumeMuscle =
-                testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
-                        .withName("High Volume Muscle")
-                        .withSlug("high-volume-muscle")
-                        .withBodyRegion(BodyRegion.LEGS));
-        Muscle lowVolumeMuscle =
-                testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
-                        .withName("Low Volume Muscle")
-                        .withSlug("low-volume-muscle")
-                        .withBodyRegion(BodyRegion.BACK));
-        Exercise highVolumeExercise = persistExercise(Category.STRENGTH, highVolumeMuscle, ImpactLevel.PRIMARY);
-        Exercise lowVolumeExercise = persistExercise(Category.STRENGTH, lowVolumeMuscle, ImpactLevel.PRIMARY);
-        User user = testEntityFactory.createAndPersistUser();
-        Instant completedAt = Instant.parse("2026-09-10T10:00:00Z");
-        WorkoutSession session = persistCompletedSession(user, completedAt.minusSeconds(3600), completedAt);
-
-        persistSet(persistSessionExercise(session, highVolumeExercise, 1), 1, 1_000_000, 1_000_000.0, null, null, true);
-        persistSet(persistSessionExercise(session, lowVolumeExercise, 2), 1, 1, 1.0, null, null, true);
-
-        List<MuscleIntensityProjection> result = statsRepository.getMuscleIntensity(
-                user.getId(), completedAt.minusSeconds(1), completedAt.plusSeconds(1));
-        double highVolumeStimulus = result.stream()
-                .filter(projection -> projection.muscleId().equals(highVolumeMuscle.getId()))
-                .findFirst()
-                .orElseThrow()
-                .rawStimulus();
-        double lowVolumeStimulus = result.stream()
-                .filter(projection -> projection.muscleId().equals(lowVolumeMuscle.getId()))
-                .findFirst()
-                .orElseThrow()
-                .rawStimulus();
-
-        assertThat(highVolumeStimulus).isFinite().isGreaterThan(lowVolumeStimulus);
-        assertThat(lowVolumeStimulus).isFinite().isPositive();
-    }
-
-    @Test
-    @DisplayName("Should use normalized cardio duration and distance without unit conversion")
-    void getMuscleIntensity_shouldNormalizeCardioDurationAndDistanceIndependently() {
+    @DisplayName("Should count completed sets equally across modalities and ignore missing metrics")
+    void getMuscleIntensity_shouldCountEffectiveSetsAcrossModalities() {
         Muscle muscle = testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
-                .withName("Cardio Muscle")
-                .withSlug("cardio-muscle")
+                .withName("Shared Muscle")
+                .withSlug("shared-muscle")
                 .withBodyRegion(BodyRegion.LEGS));
-        Exercise exercise = persistExercise(Category.CARDIO, muscle, ImpactLevel.PRIMARY);
+        Exercise strengthExercise = persistExercise(Category.STRENGTH, muscle, ImpactLevel.PRIMARY);
+        Exercise cardioExercise = persistExercise(Category.CARDIO, muscle, ImpactLevel.PRIMARY);
+        Exercise mobilityExercise = persistExercise(Category.MOBILITY, muscle, ImpactLevel.PRIMARY);
         User user = testEntityFactory.createAndPersistUser();
         Instant completedAt = Instant.parse("2026-09-10T10:00:00Z");
         WorkoutSession session = persistCompletedSession(user, completedAt.minusSeconds(3600), completedAt);
-        SessionExercise sessionExercise = testEntityFactory.createAndPersistSessionExercise(session, exercise);
 
-        persistSet(sessionExercise, 1, null, null, 1000, null, true);
-        persistSet(sessionExercise, 2, null, null, 100, 9.0, true);
-        persistSet(sessionExercise, 3, null, null, 100, 10.0, true);
-        persistSet(sessionExercise, 4, null, null, null, null, true);
+        persistSet(persistSessionExercise(session, strengthExercise, 1), 1, null, null, null, null, true);
+        persistSet(persistSessionExercise(session, cardioExercise, 2), 1, null, null, 100, null, true);
+        persistSet(persistSessionExercise(session, mobilityExercise, 3), 1, null, null, null, null, true);
 
         List<MuscleIntensityProjection> result = statsRepository.getMuscleIntensity(
                 user.getId(), completedAt.minusSeconds(1), completedAt.plusSeconds(1));
 
-        double durationFactor = (1.0 + Math.log(101.0)) / (1.0 + Math.log(1001.0));
-        double distanceFactor = (1.0 + Math.log(10.0)) / (1.0 + Math.log(11.0));
-        double expectedStimulus = 1.0 + Math.max(durationFactor, distanceFactor) + 1.0 + 1.0;
         assertThat(result)
                 .filteredOn(projection -> projection.muscleId().equals(muscle.getId()))
                 .singleElement()
                 .extracting(MuscleIntensityProjection::rawStimulus)
-                .satisfies(stimulus -> assertThat(stimulus).isCloseTo(expectedStimulus, offset(1e-12)));
+                .isEqualTo(3.0);
     }
 
     @Test
-    @DisplayName("Should scale mobility stimulus by normalized duration only")
-    void getMuscleIntensity_shouldNormalizeMobilityDuration() {
-        Muscle muscle = testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
-                .withName("Mobility Muscle")
-                .withSlug("mobility-muscle")
-                .withBodyRegion(BodyRegion.OTHER));
-        Exercise exercise = persistExercise(Category.MOBILITY, muscle, ImpactLevel.PRIMARY);
+    @DisplayName("Should return the full catalog for an owned session, including untrained muscles")
+    void getSessionMuscleIntensity_shouldCountCompletedSetsAndReturnCatalog() {
+        Muscle trainedMuscle = testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
+                .withName("Session Muscle")
+                .withSlug("session-muscle")
+                .withBodyRegion(BodyRegion.CHEST));
+        Muscle untrainedMuscle =
+                testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
+                        .withName("Untrained Session Muscle")
+                        .withSlug("untrained-session-muscle")
+                        .withBodyRegion(BodyRegion.BACK));
+        Exercise exercise = persistExercise(Category.STRENGTH, trainedMuscle, ImpactLevel.PRIMARY);
         User user = testEntityFactory.createAndPersistUser();
-        Instant completedAt = Instant.parse("2026-09-10T10:00:00Z");
-        WorkoutSession session = persistCompletedSession(user, completedAt.minusSeconds(3600), completedAt);
-        SessionExercise sessionExercise = testEntityFactory.createAndPersistSessionExercise(session, exercise);
+        User otherUser = testEntityFactory.createAndPersistUser();
+        Instant startedAt = Instant.parse("2026-09-10T10:00:00Z");
+        WorkoutSession session = persistSession(user, SessionStatus.IN_PROGRESS, startedAt, null);
+        SessionExercise sessionExercise = persistSessionExercise(session, exercise, 1);
+        persistSet(sessionExercise, 1, 10, 20.0, null, null, true);
+        persistSet(sessionExercise, 2, 10, 20.0, null, null, true);
 
-        // MOBILITY guarantees duration only: reps, weight and distance are always null.
-        persistSet(sessionExercise, 1, null, null, 100, null, true);
-        persistSet(sessionExercise, 2, null, null, 25, null, true);
+        List<MuscleIntensityProjection> result =
+                statsRepository.getSessionMuscleIntensity(session.getId(), user.getId());
 
-        List<MuscleIntensityProjection> result = statsRepository.getMuscleIntensity(
-                user.getId(), completedAt.minusSeconds(1), completedAt.plusSeconds(1));
-
-        double expectedStimulus = 1.0 + (1.0 + Math.log(26.0)) / (1.0 + Math.log(101.0));
+        assertThat(result).hasSizeGreaterThanOrEqualTo(2);
         assertThat(result)
-                .filteredOn(projection -> projection.muscleId().equals(muscle.getId()))
+                .filteredOn(projection -> projection.muscleId().equals(trainedMuscle.getId()))
                 .singleElement()
                 .extracting(MuscleIntensityProjection::rawStimulus)
-                .satisfies(stimulus ->
-                        assertThat(stimulus).isFinite().isPositive().isCloseTo(expectedStimulus, offset(1e-12)));
-    }
-
-    @Test
-    @DisplayName("Should contribute zero stimulus for mobility sets without a positive duration")
-    void getMuscleIntensity_shouldContributeZeroForMobilitySetWithoutDuration() {
-        Muscle muscle = testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
-                .withName("Timeless Mobility Muscle")
-                .withSlug("timeless-mobility-muscle")
-                .withBodyRegion(BodyRegion.OTHER));
-        Exercise exercise = persistExercise(Category.MOBILITY, muscle, ImpactLevel.PRIMARY);
-        User user = testEntityFactory.createAndPersistUser();
-        Instant completedAt = Instant.parse("2026-09-10T10:00:00Z");
-        WorkoutSession session = persistCompletedSession(user, completedAt.minusSeconds(3600), completedAt);
-        SessionExercise sessionExercise = testEntityFactory.createAndPersistSessionExercise(session, exercise);
-
-        persistSet(sessionExercise, 1, null, null, null, null, true);
-        persistSet(sessionExercise, 2, null, null, 0, null, true);
-
-        List<MuscleIntensityProjection> result = statsRepository.getMuscleIntensity(
-                user.getId(), completedAt.minusSeconds(1), completedAt.plusSeconds(1));
-
+                .isEqualTo(2.0);
         assertThat(result)
-                .filteredOn(projection -> projection.muscleId().equals(muscle.getId()))
-                .singleElement()
-                .extracting(MuscleIntensityProjection::rawStimulus)
-                .satisfies(stimulus -> assertThat(stimulus).isZero().isFinite());
-    }
-
-    @Test
-    @Transactional
-    @DisplayName("Should contribute zero stimulus for a category outside the known modalities")
-    void getMuscleIntensity_shouldIgnoreSetsOutsideKnownModalities() {
-        Muscle muscle = testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
-                .withName("Outsider Muscle")
-                .withSlug("outsider-muscle")
-                .withBodyRegion(BodyRegion.OTHER));
-        Exercise exercise = persistExercise(Category.STRENGTH, muscle, ImpactLevel.PRIMARY);
-        User user = testEntityFactory.createAndPersistUser();
-        Instant completedAt = Instant.parse("2026-09-10T10:00:00Z");
-        WorkoutSession session = persistCompletedSession(user, completedAt.minusSeconds(3600), completedAt);
-        SessionExercise sessionExercise = testEntityFactory.createAndPersistSessionExercise(session, exercise);
-
-        persistSet(sessionExercise, 1, 10, 50.0, null, null, true);
-
-        // The production schema only permits the three known modalities, so an out-of-domain
-        // category can exist only by relaxing the constraint inside this rolled-back
-        // transaction. Both names are dropped because the Hibernate test schema and the
-        // Flyway migration name the same check differently.
-        jdbcTemplate.execute("ALTER TABLE exercises DROP CONSTRAINT IF EXISTS ck_exercises_category");
-        jdbcTemplate.execute("ALTER TABLE exercises DROP CONSTRAINT IF EXISTS exercises_category_check");
-        jdbcTemplate.update("UPDATE exercises SET category = 'CALISTHENICS' WHERE id = ?", exercise.getId());
-
-        // The category flip is a raw UPDATE that can silently match no rows, so prove the
-        // premise: without this the test could pass without ever reaching the query's
-        // unknown-category branch.
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT category FROM exercises WHERE id = ?", String.class, exercise.getId()))
-                .isEqualTo("CALISTHENICS");
-
-        List<MuscleIntensityProjection> result = statsRepository.getMuscleIntensity(
-                user.getId(), completedAt.minusSeconds(1), completedAt.plusSeconds(1));
-
-        assertThat(result)
-                .filteredOn(projection -> projection.muscleId().equals(muscle.getId()))
-                .singleElement()
-                .extracting(MuscleIntensityProjection::rawStimulus)
-                .satisfies(stimulus -> assertThat(stimulus).isZero().isFinite());
+                .contains(new MuscleIntensityProjection(
+                        untrainedMuscle.getId(),
+                        "Untrained Session Muscle",
+                        "untrained-session-muscle",
+                        BodyRegion.BACK,
+                        null,
+                        null,
+                        null,
+                        0.0));
+        assertThat(statsRepository.getSessionMuscleIntensity(session.getId(), otherUser.getId()))
+                .isEmpty();
     }
 
     @Test
@@ -735,7 +629,7 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
                 .filteredOn(projection -> projection.muscleId().equals(muscle.getId()))
                 .singleElement()
                 .extracting(MuscleIntensityProjection::rawStimulus)
-                .satisfies(stimulus -> assertThat(stimulus).isCloseTo(1.0 + Math.log(11.0), offset(1e-12)));
+                .isEqualTo(1.0);
     }
 
     private SessionExercise persistSessionExercise(WorkoutSession session, Exercise exercise, int position) {

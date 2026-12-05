@@ -366,24 +366,41 @@ public class StatsService implements TrainingMetricsUseCase {
     }
 
     public MuscleIntensityResponse getSessionMuscleIntensity(UUID userId, UUID sessionId) {
-        List<MuscleIntensityProjection> projections = statsRepository.getSessionMuscleIntensity(sessionId, userId);
-        double maximumStimulus = projections.stream()
-                .mapToDouble(MuscleIntensityProjection::rawStimulus)
+        Map<UUID, List<MuscleIntensityProjection>> projectionsByMuscle =
+                statsRepository.getSessionMuscleIntensity(sessionId, userId).stream()
+                        .collect(Collectors.groupingBy(
+                                MuscleIntensityProjection::muscleId, LinkedHashMap::new, Collectors.toList()));
+        Map<UUID, Double> rawStimulusByMuscle = new LinkedHashMap<>();
+        for (Map.Entry<UUID, List<MuscleIntensityProjection>> entry : projectionsByMuscle.entrySet()) {
+            double weightedStimulus = entry.getValue().stream()
+                    .mapToDouble(projection -> projection.impactLevel() == null
+                            ? 0.0
+                            : projection.rawStimulus()
+                                    * projection.impactLevel().weight())
+                    .sum();
+            rawStimulusByMuscle.put(entry.getKey(), weightedStimulus);
+        }
+        double maximumStimulus = rawStimulusByMuscle.values().stream()
+                .mapToDouble(Double::doubleValue)
                 .max()
                 .orElse(0.0);
-        List<MuscleIntensity> muscles = projections.stream()
-                .map(projection -> new MuscleIntensity(
-                        projection.muscleId(),
-                        projection.name(),
-                        projection.slug(),
-                        projection.bodyRegion(),
-                        muscleAssetUseCase.resolveMuscleUrl(projection.frontObjectKey()),
-                        muscleAssetUseCase.resolveMuscleUrl(projection.backObjectKey()),
-                        maximumStimulus == 0.0
-                                ? 0.0
-                                : BigDecimal.valueOf(projection.rawStimulus() / maximumStimulus * 10.0)
-                                        .setScale(1, RoundingMode.HALF_UP)
-                                        .doubleValue()))
+        List<MuscleIntensity> muscles = projectionsByMuscle.entrySet().stream()
+                .map(entry -> {
+                    MuscleIntensityProjection metadata = entry.getValue().getFirst();
+                    double intensity = maximumStimulus == 0.0
+                            ? 0.0
+                            : BigDecimal.valueOf(rawStimulusByMuscle.get(entry.getKey()) / maximumStimulus * 10.0)
+                                    .setScale(1, RoundingMode.HALF_UP)
+                                    .doubleValue();
+                    return new MuscleIntensity(
+                            metadata.muscleId(),
+                            metadata.name(),
+                            metadata.slug(),
+                            metadata.bodyRegion(),
+                            muscleAssetUseCase.resolveMuscleUrl(metadata.frontObjectKey()),
+                            muscleAssetUseCase.resolveMuscleUrl(metadata.backObjectKey()),
+                            intensity);
+                })
                 .toList();
         var baseAssets = muscleAssetUseCase.findBaseAssets();
         return new MuscleIntensityResponse(
