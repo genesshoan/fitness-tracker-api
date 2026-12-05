@@ -8,6 +8,7 @@ import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.web.dto.Achi
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.web.dto.AchievementSummaryResponse;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
 
 /**
  * Maps the achievements of the user to their API representations.
@@ -15,6 +16,7 @@ import org.mapstruct.Mapper;
 @Mapper(componentModel = "spring", builder = @Builder(disableBuilder = true))
 public interface AchievementMapper {
 
+    @Mapping(target = "progressRatio", ignore = true)
     AchievementResponse toResponse(AchievementCatalogResult result);
 
     List<AchievementResponse> toResponses(List<AchievementCatalogResult> results);
