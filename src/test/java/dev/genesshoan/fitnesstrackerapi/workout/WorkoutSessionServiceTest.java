@@ -80,6 +80,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -1090,8 +1091,8 @@ class WorkoutSessionServiceTest {
     @DisplayName("markSessionSetComplete")
     class MarkSessionSetComplete {
         @Test
-        @DisplayName("Should mark an incomplete set as complete and return mapped response")
-        void should_markIncompleteSetAsComplete_when_sessionIsActive() {
+        @DisplayName("Should preserve completion timestamp when marking a set complete repeatedly")
+        void should_preserveCompletedAt_when_markingSetCompleteRepeatedly() {
             UUID userId = UUID.randomUUID();
             UUID sessionId = UUID.randomUUID();
             UUID sessionSetId = UUID.randomUUID();
@@ -1134,15 +1135,19 @@ class WorkoutSessionServiceTest {
 
             SessionSetResponse result = workoutSessionService.markSessionSetComplete(
                     sessionId, sessionExercise.getId(), sessionSetId, userId);
+            Instant completedAt = sessionSet.getCompletedAt();
+
+            workoutSessionService.markSessionSetComplete(sessionId, sessionExercise.getId(), sessionSetId, userId);
 
             assertThat(sessionSet.isCompleted()).isTrue();
-            assertThat(sessionSet.getCompletedAt()).isNotNull();
+            assertThat(completedAt).isNotNull();
+            assertThat(sessionSet.getCompletedAt()).isEqualTo(completedAt);
             assertThat(sessionSet.getReps()).isEqualTo(10);
             assertThat(sessionSet.getWeightKg()).isEqualTo(15.0);
             assertThat(result.setNumber()).isEqualTo(1);
             assertThat(result.reps()).isEqualTo(10);
             assertThat(result.completed()).isTrue();
-            verify(evaluateAchievementsUseCase).onSetCompleted(eq(userId), eq(sessionId), eq(sessionSetId));
+            verify(evaluateAchievementsUseCase, times(2)).onSetCompleted(eq(userId), eq(sessionId), eq(sessionSetId));
         }
 
         @Test

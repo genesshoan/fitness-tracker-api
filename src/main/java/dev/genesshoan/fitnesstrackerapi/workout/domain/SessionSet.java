@@ -50,4 +50,12 @@ public class SessionSet extends BaseEntity {
     @ManyToOne(optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "session_exercise_id")
     private SessionExercise sessionExercise;
+
+    public void complete() {
+        if (completed) {
+            return;
+        }
+        completed = true;
+        completedAt = Instant.now();
+    }
 }

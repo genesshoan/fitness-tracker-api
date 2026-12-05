@@ -562,8 +562,7 @@ public class WorkoutSessionService {
             throw new BadRequestException("The workout session is already finished");
         }
 
-        sessionSet.setCompleted(true);
-        sessionSet.setCompletedAt(Instant.now());
+        sessionSet.complete();
 
         sessionSetRepository.flush();
 
