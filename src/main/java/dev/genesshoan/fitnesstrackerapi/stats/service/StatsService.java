@@ -24,6 +24,8 @@ import dev.genesshoan.fitnesstrackerapi.stats.application.port.in.result.Trainin
 import dev.genesshoan.fitnesstrackerapi.stats.calculator.StreakCalculator;
 import dev.genesshoan.fitnesstrackerapi.stats.calculator.StreakCalculator.StreakResult;
 import dev.genesshoan.fitnesstrackerapi.stats.calculator.VolumeCalculator;
+import dev.genesshoan.fitnesstrackerapi.stats.dto.DashboardActivity;
+import dev.genesshoan.fitnesstrackerapi.stats.dto.DashboardStats;
 import dev.genesshoan.fitnesstrackerapi.stats.dto.ExerciseProgressPoint;
 import dev.genesshoan.fitnesstrackerapi.stats.dto.ExerciseProgressPoints;
 import dev.genesshoan.fitnesstrackerapi.stats.dto.MonthlyVolume;
@@ -59,6 +61,32 @@ public class StatsService implements TrainingMetricsUseCase {
     private final MuscleAssetUseCase muscleAssetUseCase;
 
     private final ExerciseMetricsMapper exerciseMetricsMapper;
+
+    public DashboardStats getDashboardStats(UUID userId, Instant now) {
+        ZoneId timezone =
+                getUserTimeZoneUseCase.getUserTimezoneById(userId).orElseThrow(ResourceNotFoundException::new);
+        LocalDate today = now.atZone(timezone).toLocalDate();
+        LocalDate monthStart = today.withDayOfMonth(1);
+        LocalDate weekStart = today.minusDays(6);
+        Instant monthStartInstant = monthStart.atStartOfDay(timezone).toInstant();
+        Instant weekStartInstant = weekStart.atStartOfDay(timezone).toInstant();
+        Instant tomorrowInstant = today.plusDays(1).atStartOfDay(timezone).toInstant();
+
+        Map<LocalDate, Long> activity =
+                statsRepository
+                        .getCompletedSessionsByLocalDay(userId, weekStartInstant, tomorrowInstant, timezone.toString())
+                        .stream()
+                        .collect(
+                                Collectors.toMap(projection -> projection.date(), projection -> projection.workouts()));
+
+        List<DashboardActivity> weekly = java.util.stream.Stream.iterate(weekStart, date -> date.plusDays(1))
+                .limit(7)
+                .map(date -> new DashboardActivity(date, activity.getOrDefault(date, 0L)))
+                .toList();
+
+        return new DashboardStats(
+                statsRepository.countCompletedSessionsInMonth(userId, monthStartInstant, tomorrowInstant), weekly);
+    }
 
     /**
      * Builds the training snapshot of a user.
@@ -335,6 +363,34 @@ public class StatsService implements TrainingMetricsUseCase {
 
         return new MuscleIntensityResponse(
                 from, to, new MuscleBaseAssets(baseAssets.frontBaseAssetUrl(), baseAssets.backBaseAssetUrl()), muscles);
+    }
+
+    public MuscleIntensityResponse getSessionMuscleIntensity(UUID userId, UUID sessionId) {
+        List<MuscleIntensityProjection> projections = statsRepository.getSessionMuscleIntensity(sessionId, userId);
+        double maximumStimulus = projections.stream()
+                .mapToDouble(MuscleIntensityProjection::rawStimulus)
+                .max()
+                .orElse(0.0);
+        List<MuscleIntensity> muscles = projections.stream()
+                .map(projection -> new MuscleIntensity(
+                        projection.muscleId(),
+                        projection.name(),
+                        projection.slug(),
+                        projection.bodyRegion(),
+                        muscleAssetUseCase.resolveMuscleUrl(projection.frontObjectKey()),
+                        muscleAssetUseCase.resolveMuscleUrl(projection.backObjectKey()),
+                        maximumStimulus == 0.0
+                                ? 0.0
+                                : BigDecimal.valueOf(projection.rawStimulus() / maximumStimulus * 10.0)
+                                        .setScale(1, RoundingMode.HALF_UP)
+                                        .doubleValue()))
+                .toList();
+        var baseAssets = muscleAssetUseCase.findBaseAssets();
+        return new MuscleIntensityResponse(
+                null,
+                null,
+                new MuscleBaseAssets(baseAssets.frontBaseAssetUrl(), baseAssets.backBaseAssetUrl()),
+                muscles);
     }
 
     private static boolean isTop(Integer rank) {
