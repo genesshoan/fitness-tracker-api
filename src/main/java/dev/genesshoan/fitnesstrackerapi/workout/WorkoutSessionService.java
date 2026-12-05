@@ -28,6 +28,8 @@ import dev.genesshoan.fitnesstrackerapi.exercise.application.port.in.ExerciseQue
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.Exercise;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.EvaluateAchievementsUseCase;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.UnlockedAchievementResult;
+import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordHistory;
+import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordHistoryRepository;
 import dev.genesshoan.fitnesstrackerapi.routine.RoutineRepository;
 import dev.genesshoan.fitnesstrackerapi.routine.domain.Routine;
 import dev.genesshoan.fitnesstrackerapi.user.infrastructure.persistence.UserRepository;
@@ -35,6 +37,7 @@ import dev.genesshoan.fitnesstrackerapi.workout.domain.SessionExercise;
 import dev.genesshoan.fitnesstrackerapi.workout.domain.SessionSet;
 import dev.genesshoan.fitnesstrackerapi.workout.domain.WorkoutSession;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.NotesUpdateRequest;
+import dev.genesshoan.fitnesstrackerapi.workout.dto.PersonalRecordResponse;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.PositionRequest;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.SessionExerciseAddedResponse;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.SessionExercisePosition;
@@ -80,6 +83,7 @@ public class WorkoutSessionService {
     private final SessionExerciseMapper sessionExerciseMapper;
     private final SessionSetMapper sessionSetMapper;
     private final ExerciseMetricsMapper exerciseMetricsMapper;
+    private final PersonalRecordHistoryRepository personalRecordHistoryRepository;
 
     /** Lists the user's sessions using repository pagination. */
     public Page<WorkoutSessionListItem> getAllWorkoutSessions(UUID userId, Pageable pageable) {
@@ -650,7 +654,20 @@ public class WorkoutSessionService {
     private WorkoutSessionResponse toWorkoutSessionResponse(
             WorkoutSession session, List<UnlockedAchievementResult> unlocked) {
 
-        return workoutSessionMapper.toWorkoutSessionResponse(session, toUnlockedAchievements(unlocked), Map.of());
+        Map<UUID, List<PersonalRecordResponse>> personalRecordsBySetId =
+                personalRecordHistoryRepository
+                        .findByUserIdAndSessionId(session.getUser().getId(), session.getId())
+                        .stream()
+                        .filter(record -> record.getSetId() != null)
+                        .collect(Collectors.groupingBy(
+                                PersonalRecordHistory::getSetId,
+                                Collectors.mapping(this::toPersonalRecordResponse, Collectors.toList())));
+
+        if (personalRecordsBySetId.isEmpty()) {
+            return workoutSessionMapper.toWorkoutSessionResponse(session, toUnlockedAchievements(unlocked), Map.of());
+        }
+        return workoutSessionMapper.toWorkoutSessionResponse(
+                session, toUnlockedAchievements(unlocked), Map.of(), personalRecordsBySetId);
     }
 
     private SessionSetResponse toSessionSetResponse(SessionSet sessionSet, List<UnlockedAchievementResult> unlocked) {
@@ -658,7 +675,28 @@ public class WorkoutSessionService {
         Map<UUID, List<UnlockedAchievement>> achievementsBySetId =
                 unlocked.isEmpty() ? Map.of() : Map.of(sessionSet.getId(), toUnlockedAchievements(unlocked));
 
-        return sessionSetMapper.toResponse(sessionSet, achievementsBySetId);
+        List<PersonalRecordResponse> personalRecords = personalRecordHistoryRepository
+                .findByUserIdAndSetId(
+                        sessionSet
+                                .getSessionExercise()
+                                .getWorkoutSession()
+                                .getUser()
+                                .getId(),
+                        sessionSet.getId())
+                .stream()
+                .map(this::toPersonalRecordResponse)
+                .toList();
+
+        if (personalRecords.isEmpty()) {
+            return sessionSetMapper.toResponse(sessionSet, achievementsBySetId);
+        }
+        return sessionSetMapper.toResponse(
+                sessionSet, achievementsBySetId, Map.of(sessionSet.getId(), personalRecords));
+    }
+
+    private PersonalRecordResponse toPersonalRecordResponse(PersonalRecordHistory record) {
+        return new PersonalRecordResponse(
+                record.getMetric(), record.getValue(), record.getWeightKg(), record.getAchievedAt());
     }
 
     private List<UnlockedAchievement> toUnlockedAchievements(List<UnlockedAchievementResult> unlocked) {

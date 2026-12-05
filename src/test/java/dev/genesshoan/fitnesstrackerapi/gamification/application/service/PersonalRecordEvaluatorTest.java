@@ -12,10 +12,12 @@ import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementMetric;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementScope;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.ComparisonOperator;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecord;
+import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordHistory;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordMetric;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.RuleType;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.UserAchievement;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.AchievementDefinitionRepository;
+import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordHistoryRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.TrainingSetRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.UserAchievementRepository;
@@ -51,6 +53,9 @@ class PersonalRecordEvaluatorTest {
 
     @Mock
     private PersonalRecordRepository personalRecordRepository;
+
+    @Mock
+    private PersonalRecordHistoryRepository personalRecordHistoryRepository;
 
     @Mock
     private TrainingSetRepository trainingSetRepository;
@@ -196,6 +201,7 @@ class PersonalRecordEvaluatorTest {
                         eq(sessionId),
                         eq(PERFORMED_AT));
         assertThat(values.getAllValues()).containsExactly(100.0, 110.0);
+        verify(personalRecordHistoryRepository, org.mockito.Mockito.atLeast(2)).save(any(PersonalRecordHistory.class));
     }
 
     @Test

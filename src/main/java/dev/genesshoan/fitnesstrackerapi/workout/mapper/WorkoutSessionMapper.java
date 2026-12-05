@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import dev.genesshoan.fitnesstrackerapi.routine.mapper.RoutineMapper;
 import dev.genesshoan.fitnesstrackerapi.workout.domain.WorkoutSession;
+import dev.genesshoan.fitnesstrackerapi.workout.dto.PersonalRecordResponse;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.UnlockedAchievement;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.WorkoutSessionListItem;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.WorkoutSessionResponse;
@@ -24,7 +25,15 @@ public interface WorkoutSessionMapper {
     WorkoutSessionResponse toWorkoutSessionResponse(
             WorkoutSession workoutSession,
             List<UnlockedAchievement> unlockedAchievements,
-            @Context Map<UUID, List<UnlockedAchievement>> achievementsBySetId);
+            @Context Map<UUID, List<UnlockedAchievement>> achievementsBySetId,
+            @Context Map<UUID, List<PersonalRecordResponse>> personalRecordsBySetId);
+
+    default WorkoutSessionResponse toWorkoutSessionResponse(
+            WorkoutSession workoutSession,
+            List<UnlockedAchievement> unlockedAchievements,
+            Map<UUID, List<UnlockedAchievement>> achievementsBySetId) {
+        return toWorkoutSessionResponse(workoutSession, unlockedAchievements, achievementsBySetId, Map.of());
+    }
 
     WorkoutSessionListItem toWorkoutSessionListItem(WorkoutSession workoutSession);
 }

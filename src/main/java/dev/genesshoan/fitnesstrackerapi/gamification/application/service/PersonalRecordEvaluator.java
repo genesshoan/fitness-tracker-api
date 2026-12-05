@@ -15,10 +15,12 @@ import dev.genesshoan.fitnesstrackerapi.common.calculator.OneRepMaxCalculator;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.UnlockedAchievementResult;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementDefinition;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementScope;
+import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordHistory;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordMetric;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.RuleType;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.UserAchievement;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.AchievementDefinitionRepository;
+import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordHistoryRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.TrainingSetRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.UserAchievementRepository;
@@ -44,6 +46,7 @@ public class PersonalRecordEvaluator {
     private final AchievementDefinitionRepository achievementDefinitionRepository;
     private final UserAchievementRepository userAchievementRepository;
     private final PersonalRecordRepository personalRecordRepository;
+    private final PersonalRecordHistoryRepository personalRecordHistoryRepository;
     private final TrainingSetRepository trainingSetRepository;
     private final AchievementStateLoader achievementStateLoader;
 
@@ -99,6 +102,16 @@ public class PersonalRecordEvaluator {
                         set.setId(),
                         set.sessionId(),
                         set.performedAt());
+                personalRecordHistoryRepository.save(PersonalRecordHistory.builder()
+                        .userId(userId)
+                        .exerciseId(set.exerciseId())
+                        .metric(candidate.metric())
+                        .weightKg(candidate.weightKg())
+                        .value(candidate.value())
+                        .setId(set.setId())
+                        .sessionId(set.sessionId())
+                        .achievedAt(set.performedAt())
+                        .build());
                 records.put(key, candidate.value());
 
                 unlocked.addAll(unlockAchievements(userId, set, candidate, definitionsByMetric, states));
@@ -123,6 +136,7 @@ public class PersonalRecordEvaluator {
         List<TrainingSetProjection> sets = trainingSetRepository.findCompletedSetsOfExercise(userId, exerciseId);
 
         personalRecordRepository.deleteByUserIdAndExerciseId(userId, exerciseId);
+        personalRecordHistoryRepository.deleteByUserIdAndExerciseId(userId, exerciseId);
 
         evaluateSets(userId, sets);
     }

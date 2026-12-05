@@ -22,6 +22,9 @@ import dev.genesshoan.fitnesstrackerapi.exercise.domain.Category;
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.Exercise;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.EvaluateAchievementsUseCase;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.UnlockedAchievementResult;
+import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordHistory;
+import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordMetric;
+import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordHistoryRepository;
 import dev.genesshoan.fitnesstrackerapi.routine.RoutineRepository;
 import dev.genesshoan.fitnesstrackerapi.routine.domain.Routine;
 import dev.genesshoan.fitnesstrackerapi.routine.domain.RoutineExercise;
@@ -39,6 +42,7 @@ import dev.genesshoan.fitnesstrackerapi.workout.domain.SessionExercise;
 import dev.genesshoan.fitnesstrackerapi.workout.domain.SessionSet;
 import dev.genesshoan.fitnesstrackerapi.workout.domain.WorkoutSession;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.NotesUpdateRequest;
+import dev.genesshoan.fitnesstrackerapi.workout.dto.PersonalRecordResponse;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.PositionRequest;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.SessionExerciseAddedResponse;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.SessionExercisePosition;
@@ -117,6 +121,9 @@ class WorkoutSessionServiceTest {
 
     @Mock
     private EvaluateAchievementsUseCase evaluateAchievementsUseCase;
+
+    @Mock
+    private PersonalRecordHistoryRepository personalRecordHistoryRepository;
 
     @InjectMocks
     private WorkoutSessionService workoutSessionService;
@@ -1446,6 +1453,44 @@ class WorkoutSessionServiceTest {
         when(workoutSessionRepository.findWithExercisesByIdAndUserId(sessionId, userId))
                 .thenReturn(Optional.of(session));
         when(workoutSessionMapper.toWorkoutSessionResponse(eq(session), anyList(), anyMap()))
+                .thenReturn(response);
+
+        WorkoutSessionResponse result = workoutSessionService.getWorkoutSessionById(sessionId, userId);
+
+        assertThat(result).isEqualTo(response);
+    }
+
+    @Test
+    @DisplayName("Should include personal records established by the session sets")
+    void should_includePersonalRecordHistory_when_gettingWorkoutSessionById() {
+        UUID userId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        UUID setId = UUID.randomUUID();
+        WorkoutSession session = WorkoutSessionBuilder.aWorkoutSession(FAKER)
+                .withId(sessionId)
+                .forUser(UserBuilder.aUser(FAKER).withId(userId).build())
+                .build();
+        PersonalRecordHistory history = PersonalRecordHistory.builder()
+                .userId(userId)
+                .exerciseId(UUID.randomUUID())
+                .metric(PersonalRecordMetric.MAX_WEIGHT)
+                .value(120.0)
+                .setId(setId)
+                .sessionId(sessionId)
+                .achievedAt(Instant.parse("2026-10-01T10:00:00Z"))
+                .build();
+        Map<UUID, List<PersonalRecordResponse>> recordsBySetId = Map.of(
+                setId,
+                List.of(new PersonalRecordResponse(
+                        PersonalRecordMetric.MAX_WEIGHT, 120.0, null, Instant.parse("2026-10-01T10:00:00Z"))));
+        WorkoutSessionResponse response = new WorkoutSessionResponse(
+                sessionId, SessionStatus.IN_PROGRESS, null, null, "notes", List.of(), List.of());
+
+        when(workoutSessionRepository.findWithExercisesByIdAndUserId(sessionId, userId))
+                .thenReturn(Optional.of(session));
+        when(personalRecordHistoryRepository.findByUserIdAndSessionId(userId, sessionId))
+                .thenReturn(List.of(history));
+        when(workoutSessionMapper.toWorkoutSessionResponse(eq(session), anyList(), anyMap(), eq(recordsBySetId)))
                 .thenReturn(response);
 
         WorkoutSessionResponse result = workoutSessionService.getWorkoutSessionById(sessionId, userId);
