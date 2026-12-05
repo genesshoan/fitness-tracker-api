@@ -94,7 +94,6 @@ class AchievementControllerIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalAvailable", greaterThan(0)))
                 .andExpect(jsonPath("$.totalUnlocked", greaterThan(0)))
-                .andExpect(jsonPath("$.unseenCount", greaterThan(0)))
                 .andExpect(jsonPath("$.next").isNotEmpty())
                 .andExpect(jsonPath("$.next[0].code").isNotEmpty())
                 .andExpect(jsonPath("$.next[0].remaining").isNotEmpty());

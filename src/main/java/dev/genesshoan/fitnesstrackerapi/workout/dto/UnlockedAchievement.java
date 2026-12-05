@@ -3,7 +3,6 @@ package dev.genesshoan.fitnesstrackerapi.workout.dto;
 import java.time.Instant;
 import java.util.UUID;
 
-import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementTier;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -12,7 +11,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param id the identifier of the user achievement
  * @param code the stable key of the achievement
  * @param name the display name of the achievement
- * @param tier the visual rarity of the achievement
  * @param exerciseId the exercise the achievement is scoped to, or {@code null}
  *        for a global achievement
  * @param unlockedAt the instant the achievement was unlocked
@@ -26,9 +24,6 @@ public record UnlockedAchievement(
 
         @Schema(description = "Achievement name", example = "Weight record")
         String name,
-
-        @Schema(description = "Achievement tier", example = "SILVER")
-        AchievementTier tier,
 
         @Schema(description = "Exercise the achievement is scoped to", nullable = true)
         UUID exerciseId,

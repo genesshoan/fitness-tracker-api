@@ -13,7 +13,6 @@ import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementCategory;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementDefinition;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementMetric;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementScope;
-import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementTier;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.ComparisonOperator;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.RuleType;
 import dev.genesshoan.fitnesstrackerapi.testdata.TestEntityFactory;
@@ -184,38 +183,12 @@ public class UserAchievementRepositoryTest extends AbstractPostgresTest {
         assertThat(result.get(0).getDefinition().getCode()).isEqualTo("TEST_FEED_NEWER");
     }
 
-    @Test
-    @DisplayName("Should mark only the given achievements of a user as seen")
-    void markSeen_ShouldMarkOnlyTheGivenAchievements() {
-        // Given
-        var user = testEntityFactory.createAndPersistUser();
-        var definition = createDefinition("TEST_SEEN");
-        userAchievementRepository.upsert(
-                UUID.randomUUID(), user.getId(), definition.getId(), null, 10.0, true, Instant.now(), null, null);
-        entityManager.flush();
-        entityManager.clear();
-        var achievement = userAchievementRepository
-                .findByUserIdAndDefinitionAndExercise(user.getId(), definition.getId(), null)
-                .orElseThrow();
-
-        // When
-        var affected = userAchievementRepository.markSeen(user.getId(), java.util.List.of(achievement.getId()));
-        entityManager.flush();
-        entityManager.clear();
-
-        // Then
-        assertThat(affected).isEqualTo(1);
-        assertThat(userAchievementRepository.findByUserIdAndUnlockedTrueAndSeenFalseOrderByUnlockedAtDesc(user.getId()))
-                .isEmpty();
-    }
-
     private AchievementDefinition createDefinition(String code) {
         return achievementDefinitionRepository.save(AchievementDefinition.builder()
                 .code(code)
                 .name("Test achievement")
                 .description("Achievement used by the repository tests")
                 .category(AchievementCategory.MILESTONE)
-                .tier(AchievementTier.BRONZE)
                 .ruleType(RuleType.THRESHOLD)
                 .metric(AchievementMetric.TOTAL_WORKOUTS)
                 .operator(ComparisonOperator.GTE)

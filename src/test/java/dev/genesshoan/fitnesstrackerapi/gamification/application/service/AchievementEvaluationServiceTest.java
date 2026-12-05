@@ -10,7 +10,6 @@ import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementCategory;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementDefinition;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementMetric;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementScope;
-import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementTier;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.ComparisonOperator;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.RuleType;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.UserAchievement;
@@ -297,7 +296,6 @@ class AchievementEvaluationServiceTest {
                 .code(code)
                 .name(code)
                 .category(AchievementCategory.MILESTONE)
-                .tier(AchievementTier.BRONZE)
                 .ruleType(RuleType.THRESHOLD)
                 .metric(AchievementMetric.TOTAL_WORKOUTS)
                 .operator(ComparisonOperator.GTE)

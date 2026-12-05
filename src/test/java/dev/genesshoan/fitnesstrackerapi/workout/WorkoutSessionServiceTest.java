@@ -22,7 +22,6 @@ import dev.genesshoan.fitnesstrackerapi.exercise.domain.Category;
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.Exercise;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.EvaluateAchievementsUseCase;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.UnlockedAchievementResult;
-import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementTier;
 import dev.genesshoan.fitnesstrackerapi.routine.RoutineRepository;
 import dev.genesshoan.fitnesstrackerapi.routine.domain.Routine;
 import dev.genesshoan.fitnesstrackerapi.routine.domain.RoutineExercise;
@@ -2288,8 +2287,7 @@ class WorkoutSessionServiceTest {
         }
 
         private UnlockedAchievementResult unlockedAchievement(String code) {
-            return new UnlockedAchievementResult(
-                    UUID.randomUUID(), code, code, AchievementTier.BRONZE, null, Instant.now());
+            return new UnlockedAchievementResult(UUID.randomUUID(), code, code, null, Instant.now());
         }
     }
 }

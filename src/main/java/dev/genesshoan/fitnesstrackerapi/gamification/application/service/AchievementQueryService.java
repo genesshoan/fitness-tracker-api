@@ -52,8 +52,7 @@ public class AchievementQueryService implements AchievementCatalogUseCase {
     private final ExerciseQueryUseCase exerciseQueryUseCase;
 
     @Override
-    public List<AchievementCatalogResult> getCatalog(
-            UUID userId, AchievementCategory category, boolean unlockedOnly, boolean unseenOnly) {
+    public List<AchievementCatalogResult> getCatalog(UUID userId, AchievementCategory category, boolean unlockedOnly) {
 
         List<AchievementDefinition> definitions = activeDefinitions(category);
         Map<AchievementKey, UserAchievement> states = statesOf(userId, definitions);
@@ -81,7 +80,6 @@ public class AchievementQueryService implements AchievementCatalogUseCase {
 
         return results.stream()
                 .filter(result -> !unlockedOnly || result.unlocked())
-                .filter(result -> !unseenOnly || (result.unlocked() && !result.seen()))
                 .toList();
     }
 
@@ -93,7 +91,7 @@ public class AchievementQueryService implements AchievementCatalogUseCase {
                 .filter(AchievementDefinition::isActive)
                 .orElseThrow(() -> new ResourceNotFoundException("Achievement not found"));
 
-        return getCatalog(userId, definition.getCategory(), false, false).stream()
+        return getCatalog(userId, definition.getCategory(), false).stream()
                 .filter(result -> result.code().equals(code))
                 .toList();
     }
@@ -110,10 +108,6 @@ public class AchievementQueryService implements AchievementCatalogUseCase {
                                 && definition
                                         .getId()
                                         .equals(state.getDefinition().getId())))
-                .count();
-
-        long unseenCount = states.values().stream()
-                .filter(state -> state.isUnlocked() && !state.isSeen())
                 .count();
 
         Map<AchievementCategory, AchievementCategorySummary> byCategory = definitions.stream()
@@ -156,7 +150,7 @@ public class AchievementQueryService implements AchievementCatalogUseCase {
                 .limit(NEXT_ACHIEVEMENTS)
                 .toList();
 
-        return new AchievementSummaryResult(definitions.size(), totalUnlocked, unseenCount, byCategory, next);
+        return new AchievementSummaryResult(definitions.size(), totalUnlocked, byCategory, next);
     }
 
     private List<AchievementDefinition> activeDefinitions(AchievementCategory category) {
@@ -225,19 +219,16 @@ public class AchievementQueryService implements AchievementCatalogUseCase {
                 definition.getName(),
                 definition.getDescription(),
                 definition.getCategory(),
-                definition.getTier(),
                 definition.getRuleType(),
                 definition.getMetric(),
                 definition.getThreshold(),
                 definition.getScope(),
-                definition.getIconKey(),
                 state == null ? null : state.getId(),
                 exerciseId,
                 exerciseName,
                 state == null ? null : state.getProgressValue(),
                 currentValue,
                 state != null && state.isUnlocked(),
-                state == null ? null : state.getUnlockedAt(),
-                state != null && state.isSeen());
+                state == null ? null : state.getUnlockedAt());
     }
 }

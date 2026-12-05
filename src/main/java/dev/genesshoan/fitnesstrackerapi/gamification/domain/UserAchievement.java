@@ -90,18 +90,6 @@ public class UserAchievement extends BaseEntity {
     private UUID sourceSetId;
 
     /**
-     * Whether the user has seen the unlock.
-     */
-    @Column(nullable = false)
-    private boolean seen;
-
-    /**
-     * The instant the unlock was seen.
-     */
-    @Column
-    private Instant seenAt;
-
-    /**
      * Marks the achievement as unlocked at the given instant.
      *
      * @param unlockedAt the instant of the unlock
@@ -109,15 +97,5 @@ public class UserAchievement extends BaseEntity {
     public void unlock(Instant unlockedAt) {
         this.unlocked = true;
         this.unlockedAt = unlockedAt;
-    }
-
-    /**
-     * Marks the unlock as seen at the given instant.
-     *
-     * @param seenAt the instant the unlock was seen
-     */
-    public void markSeen(Instant seenAt) {
-        this.seen = true;
-        this.seenAt = seenAt;
     }
 }

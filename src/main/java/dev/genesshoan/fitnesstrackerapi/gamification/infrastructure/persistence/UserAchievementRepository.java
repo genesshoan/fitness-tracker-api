@@ -73,40 +73,6 @@ public interface UserAchievementRepository extends JpaRepository<UserAchievement
     List<UserAchievement> findByUserIdAndUnlockedTrueOrderByUnlockedAtDesc(UUID userId, Pageable pageable);
 
     /**
-     * Finds the achievements a user has unlocked and has not seen yet.
-     *
-     * @param userId the user whose achievements are looked for
-     * @return the unseen unlocked achievements, most recent first
-     */
-    @EntityGraph(attributePaths = "definition")
-    List<UserAchievement> findByUserIdAndUnlockedTrueAndSeenFalseOrderByUnlockedAtDesc(UUID userId);
-
-    /**
-     * Finds the achievements a user has unlocked and has not seen yet.
-     *
-     * @param userId the user whose achievements are looked for
-     * @param pageable pagination parameters
-     * @return the unseen unlocked achievements, most recent first
-     */
-    @EntityGraph(attributePaths = "definition")
-    List<UserAchievement> findByUserIdAndUnlockedTrueAndSeenFalseOrderByUnlockedAtDesc(UUID userId, Pageable pageable);
-
-    /**
-     * Marks the specified achievements of a user as seen.
-     *
-     * @param userId the user whose achievements are marked
-     * @param ids the identifiers of the achievements to mark
-     * @return the number of achievements affected by the operation
-     */
-    @Modifying
-    @Query("""
-            UPDATE UserAchievement ua
-            SET ua.seen = true, ua.seenAt = CURRENT_TIMESTAMP
-            WHERE ua.userId = :userId AND ua.id IN :ids
-            """)
-    int markSeen(@Param("userId") UUID userId, @Param("ids") Collection<UUID> ids);
-
-    /**
      * Records the progress of a user towards one achievement, creating the row
      * when it does not exist yet.
      *
@@ -131,11 +97,11 @@ public interface UserAchievementRepository extends JpaRepository<UserAchievement
     @Query(value = """
                     INSERT INTO user_achievements (
                         id, user_id, achievement_definition_id, exercise_id, progress_value,
-                        unlocked, unlocked_at, source_session_id, source_set_id, seen,
+                        unlocked, unlocked_at, source_session_id, source_set_id,
                         created_at, updated_at)
                     VALUES (
                         :id, :userId, :definitionId, :exerciseId, :progressValue,
-                        :unlocked, :unlockedAt, :sourceSessionId, :sourceSetId, FALSE,
+                        :unlocked, :unlockedAt, :sourceSessionId, :sourceSetId,
                         NOW(), NOW())
                     ON CONFLICT (user_id, achievement_definition_id, exercise_id) DO UPDATE
                     SET progress_value = GREATEST(user_achievements.progress_value, EXCLUDED.progress_value),

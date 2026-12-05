@@ -10,7 +10,6 @@ import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementCategory;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementDefinition;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementMetric;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementScope;
-import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementTier;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.ComparisonOperator;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecord;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordMetric;
@@ -307,7 +306,6 @@ class PersonalRecordEvaluatorTest {
                 .code(code)
                 .name(code)
                 .category(AchievementCategory.PERSONAL_RECORD)
-                .tier(AchievementTier.SILVER)
                 .ruleType(RuleType.PERSONAL_RECORD)
                 .metric(AchievementMetric.MAX_WEIGHT)
                 .operator(ComparisonOperator.GTE)

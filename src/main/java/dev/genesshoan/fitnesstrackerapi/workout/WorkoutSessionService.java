@@ -664,12 +664,7 @@ public class WorkoutSessionService {
     private List<UnlockedAchievement> toUnlockedAchievements(List<UnlockedAchievementResult> unlocked) {
         return unlocked.stream()
                 .map(result -> new UnlockedAchievement(
-                        result.id(),
-                        result.code(),
-                        result.name(),
-                        result.tier(),
-                        result.exerciseId(),
-                        result.unlockedAt()))
+                        result.id(), result.code(), result.name(), result.exerciseId(), result.unlockedAt()))
                 .toList();
     }
 
