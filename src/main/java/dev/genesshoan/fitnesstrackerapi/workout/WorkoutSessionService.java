@@ -230,6 +230,11 @@ public class WorkoutSessionService {
         }
 
         cleanupIncompleteWork(session);
+
+        if (session.getExercises().isEmpty()) {
+            throw new BadRequestException("The workout does not have exercises");
+        }
+
         session.finish();
 
         workoutSessionRepository.flush();

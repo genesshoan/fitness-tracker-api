@@ -1952,6 +1952,12 @@ class WorkoutSessionServiceTest {
         WorkoutSession session = WorkoutSessionBuilder.aWorkoutSession(FAKER)
                 .withId(sessionId)
                 .forUser(UserBuilder.aUser(FAKER).build())
+                .addExercise(SessionExerciseBuilder.aSessionExercise(FAKER)
+                        .forExercise(ExerciseBuilder.anExercise(FAKER).build())
+                        .addSet(SessionSetBuilder.aSessionSet(FAKER)
+                                .withCompleted(true)
+                                .build())
+                        .build())
                 .build();
         WorkoutSessionResponse response =
                 new WorkoutSessionResponse(sessionId, SessionStatus.COMPLETED, null, null, null, List.of(), List.of());
@@ -1966,6 +1972,57 @@ class WorkoutSessionServiceTest {
         assertThat(session.getStatus()).isEqualTo(SessionStatus.COMPLETED);
         assertThat(session.getCompletedAt()).isNotNull();
         assertThat(result).isEqualTo(response);
+    }
+
+    @Test
+    @DisplayName("Should reject completing a session without completed exercises")
+    void should_rejectCompletingSessionWithoutCompletedExercises() {
+        UUID userId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        WorkoutSession session = WorkoutSessionBuilder.aWorkoutSession(FAKER)
+                .withId(sessionId)
+                .forUser(UserBuilder.aUser(FAKER).build())
+                .build();
+
+        when(workoutSessionRepository.findForUpdateWithExercisesAndCatalogExercise(sessionId, userId))
+                .thenReturn(Optional.of(session));
+
+        assertThatThrownBy(() -> workoutSessionService.completeWorkoutSession(sessionId, userId))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("The workout does not have exercises");
+
+        assertThat(session.getStatus()).isEqualTo(SessionStatus.IN_PROGRESS);
+        assertThat(session.getCompletedAt()).isNull();
+        verify(evaluateAchievementsUseCase, never()).onSessionCompleted(userId, sessionId);
+    }
+
+    @Test
+    @DisplayName("Should reject completing a session after removing all incomplete exercises")
+    void should_rejectCompletingSessionAfterRemovingAllIncompleteExercises() {
+        UUID userId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        SessionSet incompleteSet =
+                SessionSetBuilder.aSessionSet(FAKER).withCompleted(false).build();
+        SessionExercise incompleteExercise = SessionExerciseBuilder.aSessionExercise(FAKER)
+                .withSets(List.of(incompleteSet))
+                .forExercise(ExerciseBuilder.anExercise(FAKER).build())
+                .build();
+        WorkoutSession session = WorkoutSessionBuilder.aWorkoutSession(FAKER)
+                .withId(sessionId)
+                .forUser(UserBuilder.aUser(FAKER).build())
+                .withExercises(List.of(incompleteExercise))
+                .build();
+        incompleteSet.setSessionExercise(incompleteExercise);
+        incompleteExercise.setWorkoutSession(session);
+
+        when(workoutSessionRepository.findForUpdateWithExercisesAndCatalogExercise(sessionId, userId))
+                .thenReturn(Optional.of(session));
+
+        assertThatThrownBy(() -> workoutSessionService.completeWorkoutSession(sessionId, userId))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("The workout does not have exercises");
+
+        verify(evaluateAchievementsUseCase, never()).onSessionCompleted(userId, sessionId);
     }
 
     @Test
@@ -2089,6 +2146,12 @@ class WorkoutSessionServiceTest {
             WorkoutSession session = WorkoutSessionBuilder.aWorkoutSession(FAKER)
                     .withId(sessionId)
                     .forUser(UserBuilder.aUser(FAKER).build())
+                    .addExercise(SessionExerciseBuilder.aSessionExercise(FAKER)
+                            .forExercise(ExerciseBuilder.anExercise(FAKER).build())
+                            .addSet(SessionSetBuilder.aSessionSet(FAKER)
+                                    .withCompleted(true)
+                                    .build())
+                            .build())
                     .build();
             WorkoutSessionResponse response = new WorkoutSessionResponse(
                     sessionId, SessionStatus.COMPLETED, null, null, null, List.of(), List.of());
