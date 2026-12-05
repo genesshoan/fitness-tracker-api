@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -199,12 +200,13 @@ public class WorkoutSessionService {
             workoutSessionRepository.flush();
             unlocked = evaluateAchievementsUseCase.onSessionCompleted(userId, saved.getId());
         } else {
-            unlocked = evaluateCreatedCompletedSets(
+            Map<UUID, List<UnlockedAchievementResult>> unlockedBySetId = evaluateCreatedCompletedSets(
                     userId,
                     saved.getId(),
                     saved.getExercises().stream()
                             .flatMap(exercise -> exercise.getSets().stream())
                             .toList());
+            unlocked = unlockedBySetId.values().stream().flatMap(List::stream).toList();
         }
 
         log.info("Created workout session: {} for user: {}", workoutSession.getId(), userId);
@@ -339,7 +341,8 @@ public class WorkoutSessionService {
         SessionExercise sessionExercise = buildSessionExercise(dto, exercise, defaultByExercise, userId, null);
 
         session.addExerciseAt(sessionExercise, dto.position());
-        evaluateCreatedCompletedSets(userId, sessionId, sessionExercise.getSets());
+        Map<UUID, List<UnlockedAchievementResult>> unlockedBySetId =
+                evaluateCreatedCompletedSets(userId, sessionId, sessionExercise.getSets());
 
         List<SessionExercise> shifted = session.getExercises().stream()
                 .filter(e -> !e.equals(sessionExercise))
@@ -353,7 +356,10 @@ public class WorkoutSessionService {
                 session.getId());
 
         return sessionExerciseMapper.toSessionExerciseAddedResponse(
-                sessionExercise, shifted, loadPersonalRecordsBySetId(userId, sessionExercise.getSets()));
+                sessionExercise,
+                shifted,
+                toUnlockedAchievementsBySetId(unlockedBySetId),
+                loadPersonalRecordsBySetId(userId, sessionExercise.getSets()));
     }
 
     /** Updates notes while the parent session remains in progress. */
@@ -487,8 +493,9 @@ public class WorkoutSessionService {
 
         SessionSet saved = sessionSetRepository.save(sessionSet);
 
-        List<UnlockedAchievementResult> unlocked =
-                evaluateCreatedCompletedSets(userId, workoutSessionId, List.of(saved));
+        List<UnlockedAchievementResult> unlocked = evaluateCreatedCompletedSets(
+                        userId, workoutSessionId, List.of(saved))
+                .getOrDefault(saved.getId(), List.of());
         return toSessionSetResponse(saved, unlocked);
     }
 
@@ -741,7 +748,7 @@ public class WorkoutSessionService {
         return recordsBySetId;
     }
 
-    private List<UnlockedAchievementResult> evaluateCreatedCompletedSets(
+    private Map<UUID, List<UnlockedAchievementResult>> evaluateCreatedCompletedSets(
             UUID userId, UUID sessionId, List<SessionSet> sets) {
 
         List<SessionSet> completedSets = sets.stream()
@@ -753,14 +760,27 @@ public class WorkoutSessionService {
                 .toList();
 
         if (completedSets.isEmpty()) {
-            return List.of();
+            return Map.of();
         }
 
         workoutSessionRepository.flush();
 
-        return completedSets.stream()
-                .flatMap(set -> evaluateAchievementsUseCase.onSetCompleted(userId, sessionId, set.getId()).stream())
-                .toList();
+        Map<UUID, List<UnlockedAchievementResult>> unlockedBySetId = new LinkedHashMap<>();
+        for (SessionSet set : completedSets) {
+            List<UnlockedAchievementResult> unlocked =
+                    evaluateAchievementsUseCase.onSetCompleted(userId, sessionId, set.getId());
+            if (!unlocked.isEmpty()) {
+                unlockedBySetId.put(set.getId(), unlocked);
+            }
+        }
+        return unlockedBySetId;
+    }
+
+    private Map<UUID, List<UnlockedAchievement>> toUnlockedAchievementsBySetId(
+            Map<UUID, List<UnlockedAchievementResult>> unlockedBySetId) {
+
+        return unlockedBySetId.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> toUnlockedAchievements(entry.getValue())));
     }
 
     private List<UnlockedAchievement> toUnlockedAchievements(List<UnlockedAchievementResult> unlocked) {
