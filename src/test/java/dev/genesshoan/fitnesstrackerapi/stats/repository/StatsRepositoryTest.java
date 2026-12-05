@@ -749,6 +749,51 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
                 .isEqualTo(1.0);
     }
 
+    @Test
+    @DisplayName("Should return every catalog muscle with session effective-set counts")
+    void getSessionMuscleIntensity_shouldCountCompletedSetsAndReturnCatalog() {
+        Muscle trainedMuscle = testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
+                .withName("Session Muscle")
+                .withSlug("session-muscle")
+                .withBodyRegion(BodyRegion.CHEST));
+        Muscle untrainedMuscle =
+                testEntityFactory.createAndPersistMuscle(MuscleBuilder.aMuscle(testEntityFactory.faker())
+                        .withName("Untrained Session Muscle")
+                        .withSlug("untrained-session-muscle")
+                        .withBodyRegion(BodyRegion.BACK));
+        Exercise exercise = persistExercise(Category.STRENGTH, trainedMuscle, ImpactLevel.PRIMARY);
+        User user = testEntityFactory.createAndPersistUser();
+        User otherUser = testEntityFactory.createAndPersistUser();
+        Instant startedAt = Instant.parse("2026-09-10T10:00:00Z");
+        WorkoutSession session = persistSession(user, SessionStatus.IN_PROGRESS, startedAt, null);
+        SessionExercise sessionExercise = persistSessionExercise(session, exercise, 1);
+        persistSet(sessionExercise, 1, 10, 20.0, null, null, true);
+        persistSet(sessionExercise, 2, 10, 20.0, null, null, true);
+        persistSet(sessionExercise, 3, 1000, 1000.0, null, null, false);
+
+        List<MuscleIntensityProjection> result =
+                statsRepository.getSessionMuscleIntensity(session.getId(), user.getId());
+
+        assertThat(result).hasSizeGreaterThanOrEqualTo(2);
+        assertThat(result)
+                .filteredOn(projection -> projection.muscleId().equals(trainedMuscle.getId()))
+                .singleElement()
+                .extracting(MuscleIntensityProjection::rawStimulus)
+                .isEqualTo(2.0);
+        assertThat(result)
+                .contains(new MuscleIntensityProjection(
+                        untrainedMuscle.getId(),
+                        "Untrained Session Muscle",
+                        "untrained-session-muscle",
+                        BodyRegion.BACK,
+                        null,
+                        null,
+                        null,
+                        0.0));
+        assertThat(statsRepository.getSessionMuscleIntensity(session.getId(), otherUser.getId()))
+                .isEmpty();
+    }
+
     private SessionExercise persistSessionExercise(WorkoutSession session, Exercise exercise, int position) {
         return testEntityFactory.createAndPersistSessionExercise(
                 SessionExerciseBuilder.aSessionExercise(testEntityFactory.faker())
