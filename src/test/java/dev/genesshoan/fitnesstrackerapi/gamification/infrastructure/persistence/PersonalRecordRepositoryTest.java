@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
+import org.springframework.context.annotation.Import;
 
 import dev.genesshoan.fitnesstrackerapi.base.AbstractPostgresTest;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordMetric;
@@ -15,16 +16,28 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Import(PersonalRecordEvaluationLockRepository.class)
 public class PersonalRecordRepositoryTest extends AbstractPostgresTest {
 
     @Autowired
     PersonalRecordRepository personalRecordRepository;
 
     @Autowired
+    PersonalRecordEvaluationLockRepository recordEvaluationLockRepository;
+
+    @Autowired
     TestEntityFactory testEntityFactory;
 
     @Autowired
     TestEntityManager entityManager;
+
+    @Test
+    @DisplayName("Should acquire the record evaluation lock for an existing user")
+    void lockUserForRecordEvaluation_ShouldLockExistingUser() {
+        var user = testEntityFactory.createAndPersistUser();
+
+        recordEvaluationLockRepository.lockUserForRecordEvaluation(user.getId());
+    }
 
     @Test
     @DisplayName("Should create the record on the first value")
@@ -34,7 +47,7 @@ public class PersonalRecordRepositoryTest extends AbstractPostgresTest {
         var exercise = testEntityFactory.createAndPersistExercise();
 
         // When
-        personalRecordRepository.upsert(
+        var affected = personalRecordRepository.upsert(
                 UUID.randomUUID(),
                 user.getId(),
                 exercise.getId(),
@@ -48,6 +61,7 @@ public class PersonalRecordRepositoryTest extends AbstractPostgresTest {
         entityManager.clear();
 
         // Then
+        assertThat(affected).isEqualTo(1);
         var result = personalRecordRepository.findByUserIdAndExerciseIdAndMetricAndWeight(
                 user.getId(), exercise.getId(), PersonalRecordMetric.MAX_WEIGHT, null);
         assertThat(result).isPresent();
@@ -75,7 +89,7 @@ public class PersonalRecordRepositoryTest extends AbstractPostgresTest {
                 Instant.now());
 
         // When
-        personalRecordRepository.upsert(
+        var affected = personalRecordRepository.upsert(
                 UUID.randomUUID(),
                 user.getId(),
                 exercise.getId(),
@@ -89,6 +103,7 @@ public class PersonalRecordRepositoryTest extends AbstractPostgresTest {
         entityManager.clear();
 
         // Then
+        assertThat(affected).isZero();
         var result = personalRecordRepository.findByUserIdAndExerciseIdAndMetricAndWeight(
                 user.getId(), exercise.getId(), PersonalRecordMetric.MAX_WEIGHT, null);
         assertThat(result).isPresent();
@@ -120,7 +135,7 @@ public class PersonalRecordRepositoryTest extends AbstractPostgresTest {
                 Instant.now());
 
         // When
-        personalRecordRepository.upsert(
+        var affected = personalRecordRepository.upsert(
                 UUID.randomUUID(),
                 user.getId(),
                 exercise.getId(),
@@ -134,6 +149,7 @@ public class PersonalRecordRepositoryTest extends AbstractPostgresTest {
         entityManager.clear();
 
         // Then
+        assertThat(affected).isEqualTo(1);
         var result = personalRecordRepository.findByUserIdAndExerciseIdAndMetricAndWeight(
                 user.getId(), exercise.getId(), PersonalRecordMetric.MAX_WEIGHT, null);
         assertThat(result).isPresent();

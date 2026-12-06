@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ import dev.genesshoan.fitnesstrackerapi.gamification.domain.UserAchievement;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.AchievementDefinitionRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.TrainingSetRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.UserAchievementRepository;
+import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.projection.TrainingSetProjection;
 import dev.genesshoan.fitnesstrackerapi.stats.application.port.in.TrainingMetricsUseCase;
 import dev.genesshoan.fitnesstrackerapi.stats.application.port.in.result.TrainingSnapshot;
 import lombok.RequiredArgsConstructor;
@@ -60,10 +62,22 @@ public class AchievementEvaluationService implements EvaluateAchievementsUseCase
     @Override
     public List<UnlockedAchievementResult> onSetCompleted(UUID userId, UUID sessionId, UUID setId) {
 
-        return trainingSetRepository
-                .findCompletedSet(setId, userId)
-                .map(set -> personalRecordEvaluator.evaluateSets(userId, List.of(set)))
-                .orElseGet(List::of);
+        return onSetsCompleted(userId, List.of(setId));
+    }
+
+    @Override
+    public List<UnlockedAchievementResult> onSetsCompleted(UUID userId, List<UUID> setIds) {
+
+        List<TrainingSetProjection> sets = setIds.stream()
+                .map(setId -> trainingSetRepository.findCompletedSet(setId, userId))
+                .flatMap(Optional::stream)
+                .toList();
+
+        if (sets.isEmpty()) {
+            return List.of();
+        }
+
+        return personalRecordEvaluator.evaluateSets(userId, sets);
     }
 
     @Override

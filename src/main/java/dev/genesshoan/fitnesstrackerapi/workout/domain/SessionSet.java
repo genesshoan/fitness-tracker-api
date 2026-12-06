@@ -1,5 +1,7 @@
 package dev.genesshoan.fitnesstrackerapi.workout.domain;
 
+import java.time.Instant;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -43,7 +45,17 @@ public class SessionSet extends BaseEntity {
     @Builder.Default
     private boolean completed = false;
 
+    private Instant completedAt;
+
     @ManyToOne(optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "session_exercise_id")
     private SessionExercise sessionExercise;
+
+    public void complete() {
+        if (completed) {
+            return;
+        }
+        completed = true;
+        completedAt = Instant.now();
+    }
 }

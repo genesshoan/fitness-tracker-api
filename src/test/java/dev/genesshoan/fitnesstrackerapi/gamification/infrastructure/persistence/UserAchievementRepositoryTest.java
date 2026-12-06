@@ -9,6 +9,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.data.domain.PageRequest;
 
 import dev.genesshoan.fitnesstrackerapi.base.AbstractPostgresTest;
+import dev.genesshoan.fitnesstrackerapi.common.domain.SessionStatus;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementCategory;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementDefinition;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementMetric;
@@ -16,6 +17,8 @@ import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementScope;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.ComparisonOperator;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.RuleType;
 import dev.genesshoan.fitnesstrackerapi.testdata.TestEntityFactory;
+import dev.genesshoan.fitnesstrackerapi.testdata.builder.SessionSetBuilder;
+import dev.genesshoan.fitnesstrackerapi.testdata.builder.WorkoutSessionBuilder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -110,6 +113,69 @@ public class UserAchievementRepositoryTest extends AbstractPostgresTest {
         assertThat(result).isPresent();
         assertThat(result.get().isUnlocked()).isTrue();
         assertThat(result.get().getUnlockedAt()).isEqualTo(firstUnlock);
+    }
+
+    @Test
+    @DisplayName("Should correct the unlock source when an earlier event is evaluated later")
+    void upsert_ShouldReplaceTheUnlockSourceWithAnEarlierEvent() {
+        var user = testEntityFactory.createAndPersistUser();
+        var definition = createDefinition("TEST_EARLIER_UNLOCK");
+        Instant earlierUnlock = Instant.parse("2026-10-01T10:00:00Z");
+        Instant laterUnlock = Instant.parse("2026-10-20T10:00:00Z");
+        var exercise = testEntityFactory.createAndPersistExercise();
+        var earlierSession = testEntityFactory.createAndPersistWorkoutSession(
+                WorkoutSessionBuilder.aWorkoutSession(testEntityFactory.faker())
+                        .forUser(user)
+                        .withStatus(SessionStatus.IN_PROGRESS)
+                        .withStartedAt(earlierUnlock));
+        var laterSession = testEntityFactory.createAndPersistWorkoutSession(
+                WorkoutSessionBuilder.aWorkoutSession(testEntityFactory.faker())
+                        .forUser(user)
+                        .withStatus(SessionStatus.IN_PROGRESS)
+                        .withStartedAt(laterUnlock));
+        var earlierSessionExercise = testEntityFactory.createAndPersistSessionExercise(earlierSession, exercise);
+        var laterSessionExercise = testEntityFactory.createAndPersistSessionExercise(laterSession, exercise);
+        var earlierSet =
+                testEntityFactory.createAndPersistSessionSet(SessionSetBuilder.aSessionSet(testEntityFactory.faker())
+                        .forSessionExercise(earlierSessionExercise)
+                        .withCompleted(true)
+                        .withCompletedAt(earlierUnlock));
+        var laterSet =
+                testEntityFactory.createAndPersistSessionSet(SessionSetBuilder.aSessionSet(testEntityFactory.faker())
+                        .forSessionExercise(laterSessionExercise)
+                        .withCompleted(true)
+                        .withCompletedAt(laterUnlock));
+
+        userAchievementRepository.upsert(
+                UUID.randomUUID(),
+                user.getId(),
+                definition.getId(),
+                null,
+                null,
+                true,
+                laterUnlock,
+                laterSession.getId(),
+                laterSet.getId());
+
+        userAchievementRepository.upsert(
+                UUID.randomUUID(),
+                user.getId(),
+                definition.getId(),
+                null,
+                null,
+                true,
+                earlierUnlock,
+                earlierSession.getId(),
+                earlierSet.getId());
+        entityManager.flush();
+        entityManager.clear();
+
+        var result =
+                userAchievementRepository.findByUserIdAndDefinitionAndExercise(user.getId(), definition.getId(), null);
+        assertThat(result).isPresent();
+        assertThat(result.get().getUnlockedAt()).isEqualTo(earlierUnlock);
+        assertThat(result.get().getSourceSessionId()).isEqualTo(earlierSession.getId());
+        assertThat(result.get().getSourceSetId()).isEqualTo(earlierSet.getId());
     }
 
     @Test

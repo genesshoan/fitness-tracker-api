@@ -22,6 +22,9 @@ import dev.genesshoan.fitnesstrackerapi.exercise.domain.Category;
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.Exercise;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.EvaluateAchievementsUseCase;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.UnlockedAchievementResult;
+import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordHistory;
+import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordMetric;
+import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordHistoryRepository;
 import dev.genesshoan.fitnesstrackerapi.routine.RoutineRepository;
 import dev.genesshoan.fitnesstrackerapi.routine.domain.Routine;
 import dev.genesshoan.fitnesstrackerapi.routine.domain.RoutineExercise;
@@ -39,6 +42,7 @@ import dev.genesshoan.fitnesstrackerapi.workout.domain.SessionExercise;
 import dev.genesshoan.fitnesstrackerapi.workout.domain.SessionSet;
 import dev.genesshoan.fitnesstrackerapi.workout.domain.WorkoutSession;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.NotesUpdateRequest;
+import dev.genesshoan.fitnesstrackerapi.workout.dto.PersonalRecordResponse;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.PositionRequest;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.SessionExerciseAddedResponse;
 import dev.genesshoan.fitnesstrackerapi.workout.dto.SessionExercisePosition;
@@ -118,6 +122,9 @@ class WorkoutSessionServiceTest {
     @Mock
     private EvaluateAchievementsUseCase evaluateAchievementsUseCase;
 
+    @Mock
+    private PersonalRecordHistoryRepository personalRecordHistoryRepository;
+
     @InjectMocks
     private WorkoutSessionService workoutSessionService;
 
@@ -128,6 +135,9 @@ class WorkoutSessionServiceTest {
                 .thenReturn(List.of());
         lenient()
                 .when(evaluateAchievementsUseCase.onSetCompleted(any(UUID.class), any(UUID.class), any(UUID.class)))
+                .thenReturn(List.of());
+        lenient()
+                .when(evaluateAchievementsUseCase.onSetsCompleted(any(UUID.class), anyList()))
                 .thenReturn(List.of());
     }
 
@@ -168,11 +178,34 @@ class WorkoutSessionServiceTest {
                     List.of(
                             new SessionExercisePosition(first.getId(), 1),
                             new SessionExercisePosition(second.getId(), 3)));
+            UUID replayedSetId = UUID.randomUUID();
 
             when(workoutSessionRepository.findForUpdateWithExercises(sessionId, userId))
                     .thenReturn(Optional.of(session));
             when(exerciseQueryUseCase.findById(exerciseId)).thenReturn(Optional.of(exercise));
-            when(sessionExerciseMapper.toSessionExerciseAddedResponse(any(SessionExercise.class), any()))
+            when(evaluateAchievementsUseCase.onSetsCompleted(eq(userId), anyList()))
+                    .thenAnswer(invocation -> {
+                        @SuppressWarnings("unchecked")
+                        List<UUID> completedSetIds = invocation.getArgument(1);
+                        UUID addedSetId = completedSetIds.get(0);
+                        return List.of(
+                                new UnlockedAchievementResult(
+                                        UUID.randomUUID(),
+                                        "PR_MAX_WEIGHT_PER_EXERCISE",
+                                        "Weight record",
+                                        exerciseId,
+                                        Instant.now(),
+                                        addedSetId),
+                                new UnlockedAchievementResult(
+                                        UUID.randomUUID(),
+                                        "PR_HISTORICAL_RECORD",
+                                        "Historical record",
+                                        exerciseId,
+                                        Instant.now(),
+                                        replayedSetId));
+                    });
+            when(sessionExerciseMapper.toSessionExerciseAddedResponse(
+                            any(SessionExercise.class), any(), anyMap(), anyMap()))
                     .thenReturn(response);
 
             SessionExerciseAddedResponse result = workoutSessionService.addNewSessionExercise(sessionId, userId, dto);
@@ -180,9 +213,16 @@ class WorkoutSessionServiceTest {
             ArgumentCaptor<SessionExercise> addedExerciseCaptor = ArgumentCaptor.forClass(SessionExercise.class);
             @SuppressWarnings("unchecked")
             ArgumentCaptor<List<SessionExercise>> shiftedCaptor = ArgumentCaptor.forClass(List.class);
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Map<UUID, List<UnlockedAchievement>>> achievementsCaptor =
+                    ArgumentCaptor.forClass(Map.class);
 
             verify(sessionExerciseMapper)
-                    .toSessionExerciseAddedResponse(addedExerciseCaptor.capture(), shiftedCaptor.capture());
+                    .toSessionExerciseAddedResponse(
+                            addedExerciseCaptor.capture(),
+                            shiftedCaptor.capture(),
+                            achievementsCaptor.capture(),
+                            anyMap());
 
             SessionExercise addedExercise = addedExerciseCaptor.getValue();
             List<SessionExercise> shiftedExercises = shiftedCaptor.getValue();
@@ -195,6 +235,19 @@ class WorkoutSessionServiceTest {
             assertThat(addedExercise.getPosition()).isEqualTo(2);
             assertThat(addedExercise.getNotes()).isEqualTo("notes");
             assertThat(addedExercise.getExercise()).isEqualTo(exercise);
+            verify(evaluateAchievementsUseCase)
+                    .onSetsCompleted(
+                            userId, List.of(addedExercise.getSets().get(0).getId()));
+            assertThat(achievementsCaptor.getValue())
+                    .containsKey(addedExercise.getSets().get(0).getId());
+            assertThat(achievementsCaptor
+                            .getValue()
+                            .get(addedExercise.getSets().get(0).getId()))
+                    .extracting(UnlockedAchievement::code)
+                    .containsExactly("PR_MAX_WEIGHT_PER_EXERCISE");
+            assertThat(achievementsCaptor.getValue().get(replayedSetId))
+                    .extracting(UnlockedAchievement::code)
+                    .containsExactly("PR_HISTORICAL_RECORD");
             assertThat(addedExercise.getSets()).hasSize(1);
             assertThat(addedExercise.getSets().get(0).getSetNumber()).isEqualTo(1);
             assertThat(addedExercise.getSets().get(0).getReps()).isEqualTo(10);
@@ -347,7 +400,8 @@ class WorkoutSessionServiceTest {
             workoutSessionService.addNewSessionExercise(sessionId, userId, dto);
 
             ArgumentCaptor<SessionExercise> addedExerciseCaptor = ArgumentCaptor.forClass(SessionExercise.class);
-            verify(sessionExerciseMapper).toSessionExerciseAddedResponse(addedExerciseCaptor.capture(), any());
+            verify(sessionExerciseMapper)
+                    .toSessionExerciseAddedResponse(addedExerciseCaptor.capture(), any(), anyMap(), anyMap());
 
             assertThat(session.getExercises()).hasSize(2);
             assertThat(addedExerciseCaptor.getValue().getPosition()).isEqualTo(2);
@@ -683,6 +737,7 @@ class WorkoutSessionServiceTest {
             assertThat(result.reps()).isEqualTo(savedSet.getReps());
             assertThat(result.weightKg()).isEqualTo(savedSet.getWeightKg());
             assertThat(result.completed()).isEqualTo(savedSet.isCompleted());
+            verify(evaluateAchievementsUseCase).onSetsCompleted(userId, List.of(savedSet.getId()));
         }
 
         @Test
@@ -973,6 +1028,7 @@ class WorkoutSessionServiceTest {
                     .withReps(10)
                     .withWeightKg(15.0)
                     .withCompleted(true)
+                    .withCompletedAt(Instant.parse("2026-01-01T10:00:00Z"))
                     .build();
             SessionExercise sessionExercise = SessionExerciseBuilder.aSessionExercise(FAKER)
                     .withSets(List.of(sessionSet))
@@ -1008,6 +1064,7 @@ class WorkoutSessionServiceTest {
                     sessionId, sessionExercise.getId(), sessionSetId, userId);
 
             assertThat(sessionSet.isCompleted()).isFalse();
+            assertThat(sessionSet.getCompletedAt()).isNull();
             assertThat(sessionSet.getReps()).isEqualTo(10);
             assertThat(sessionSet.getWeightKg()).isEqualTo(15.0);
             assertThat(result.setNumber()).isEqualTo(1);
@@ -1081,8 +1138,8 @@ class WorkoutSessionServiceTest {
     @DisplayName("markSessionSetComplete")
     class MarkSessionSetComplete {
         @Test
-        @DisplayName("Should mark an incomplete set as complete and return mapped response")
-        void should_markIncompleteSetAsComplete_when_sessionIsActive() {
+        @DisplayName("Should preserve completion timestamp when marking a set complete repeatedly")
+        void should_preserveCompletedAt_when_markingSetCompleteRepeatedly() {
             UUID userId = UUID.randomUUID();
             UUID sessionId = UUID.randomUUID();
             UUID sessionSetId = UUID.randomUUID();
@@ -1125,8 +1182,13 @@ class WorkoutSessionServiceTest {
 
             SessionSetResponse result = workoutSessionService.markSessionSetComplete(
                     sessionId, sessionExercise.getId(), sessionSetId, userId);
+            Instant completedAt = sessionSet.getCompletedAt();
+
+            workoutSessionService.markSessionSetComplete(sessionId, sessionExercise.getId(), sessionSetId, userId);
 
             assertThat(sessionSet.isCompleted()).isTrue();
+            assertThat(completedAt).isNotNull();
+            assertThat(sessionSet.getCompletedAt()).isEqualTo(completedAt);
             assertThat(sessionSet.getReps()).isEqualTo(10);
             assertThat(sessionSet.getWeightKg()).isEqualTo(15.0);
             assertThat(result.setNumber()).isEqualTo(1);
@@ -1454,6 +1516,44 @@ class WorkoutSessionServiceTest {
     }
 
     @Test
+    @DisplayName("Should include personal records established by the session sets")
+    void should_includePersonalRecordHistory_when_gettingWorkoutSessionById() {
+        UUID userId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        UUID setId = UUID.randomUUID();
+        WorkoutSession session = WorkoutSessionBuilder.aWorkoutSession(FAKER)
+                .withId(sessionId)
+                .forUser(UserBuilder.aUser(FAKER).withId(userId).build())
+                .build();
+        PersonalRecordHistory history = PersonalRecordHistory.builder()
+                .userId(userId)
+                .exerciseId(UUID.randomUUID())
+                .metric(PersonalRecordMetric.MAX_WEIGHT)
+                .value(120.0)
+                .setId(setId)
+                .sessionId(sessionId)
+                .achievedAt(Instant.parse("2026-10-01T10:00:00Z"))
+                .build();
+        Map<UUID, List<PersonalRecordResponse>> recordsBySetId = Map.of(
+                setId,
+                List.of(new PersonalRecordResponse(
+                        PersonalRecordMetric.MAX_WEIGHT, 120.0, null, Instant.parse("2026-10-01T10:00:00Z"))));
+        WorkoutSessionResponse response = new WorkoutSessionResponse(
+                sessionId, SessionStatus.IN_PROGRESS, null, null, "notes", List.of(), List.of());
+
+        when(workoutSessionRepository.findWithExercisesByIdAndUserId(sessionId, userId))
+                .thenReturn(Optional.of(session));
+        when(personalRecordHistoryRepository.findByUserIdAndSessionId(userId, sessionId))
+                .thenReturn(List.of(history));
+        when(workoutSessionMapper.toWorkoutSessionResponse(eq(session), anyList(), anyMap(), eq(recordsBySetId)))
+                .thenReturn(response);
+
+        WorkoutSessionResponse result = workoutSessionService.getWorkoutSessionById(sessionId, userId);
+
+        assertThat(result).isEqualTo(response);
+    }
+
+    @Test
     @DisplayName("Should throw resource not found exception when workout session by id does not exist")
     void should_throwResourceNotFoundException_when_workoutSessionByIdDoesNotExist() {
         UUID userId = UUID.randomUUID();
@@ -1669,6 +1769,17 @@ class WorkoutSessionServiceTest {
                 .isEqualTo(8);
         assertThat(savedSession.getExercises().get(0).getSets().get(0).getWeightKg())
                 .isEqualTo(40.0);
+        assertThat(savedSession.getExercises().get(0).getSets().get(0).getCompletedAt())
+                .isNotNull();
+        verify(evaluateAchievementsUseCase)
+                .onSetsCompleted(
+                        userId,
+                        List.of(savedSession
+                                .getExercises()
+                                .get(0)
+                                .getSets()
+                                .get(0)
+                                .getId()));
         assertThat(savedSession.getExercises().get(1).getSets().get(0).getSetNumber())
                 .isEqualTo(1);
         assertThat(savedSession.getExercises().get(1).getSets().get(0).getDurationSeconds())
@@ -2154,13 +2265,22 @@ class WorkoutSessionServiceTest {
                     .build();
             WorkoutSessionResponse response = new WorkoutSessionResponse(
                     sessionId, SessionStatus.COMPLETED, null, null, null, List.of(), List.of());
+            UUID replayedSetId = UUID.randomUUID();
 
             when(workoutSessionRepository.findForUpdateWithExercisesAndCatalogExercise(sessionId, userId))
                     .thenReturn(Optional.of(session));
             when(workoutSessionMapper.toWorkoutSessionResponse(eq(session), anyList(), anyMap()))
                     .thenReturn(response);
             when(evaluateAchievementsUseCase.onSessionCompleted(userId, sessionId))
-                    .thenReturn(List.of(unlockedAchievement("WORKOUTS_10")));
+                    .thenReturn(List.of(
+                            unlockedAchievement("WORKOUTS_10"),
+                            new UnlockedAchievementResult(
+                                    UUID.randomUUID(),
+                                    "PR_MAX_WEIGHT_PER_EXERCISE",
+                                    "Weight record",
+                                    UUID.randomUUID(),
+                                    Instant.now(),
+                                    replayedSetId)));
 
             workoutSessionService.completeWorkoutSession(sessionId, userId);
 
@@ -2168,8 +2288,15 @@ class WorkoutSessionServiceTest {
 
             @SuppressWarnings("unchecked")
             ArgumentCaptor<List<UnlockedAchievement>> captor = ArgumentCaptor.forClass(List.class);
-            verify(workoutSessionMapper).toWorkoutSessionResponse(eq(session), captor.capture(), anyMap());
-            assertThat(captor.getValue()).extracting(UnlockedAchievement::code).containsExactly("WORKOUTS_10");
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Map<UUID, List<UnlockedAchievement>>> achievementsBySetCaptor =
+                    ArgumentCaptor.forClass(Map.class);
+            verify(workoutSessionMapper)
+                    .toWorkoutSessionResponse(eq(session), captor.capture(), achievementsBySetCaptor.capture());
+            assertThat(captor.getValue())
+                    .extracting(UnlockedAchievement::code)
+                    .containsExactly("WORKOUTS_10", "PR_MAX_WEIGHT_PER_EXERCISE");
+            assertThat(achievementsBySetCaptor.getValue()).doesNotContainKey(replayedSetId);
         }
 
         @Test

@@ -2,6 +2,7 @@ package dev.genesshoan.fitnesstrackerapi.gamification.application.service;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,15 +11,19 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import dev.genesshoan.fitnesstrackerapi.common.calculator.OneRepMaxCalculator;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.UnlockedAchievementResult;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementDefinition;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.AchievementScope;
+import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordHistory;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordMetric;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.RuleType;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.UserAchievement;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.AchievementDefinitionRepository;
+import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordEvaluationLockRepository;
+import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordHistoryRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.TrainingSetRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.UserAchievementRepository;
@@ -33,7 +38,7 @@ import lombok.RequiredArgsConstructor;
  * against the previous best needs the value of the record, the granularity it
  * is kept at, and the training that set it.</p>
  *
- * <p>The sets are evaluated in the order they were performed, so a later set of
+ * <p>The sets are evaluated in completion-time order, so a later set of
  * the same session is compared against the record an earlier one just set. A tie
  * does not improve a record, because a record has to be beaten to count.</p>
  */
@@ -43,26 +48,58 @@ public class PersonalRecordEvaluator {
 
     private final AchievementDefinitionRepository achievementDefinitionRepository;
     private final UserAchievementRepository userAchievementRepository;
+    private final PersonalRecordEvaluationLockRepository recordEvaluationLockRepository;
     private final PersonalRecordRepository personalRecordRepository;
+    private final PersonalRecordHistoryRepository personalRecordHistoryRepository;
     private final TrainingSetRepository trainingSetRepository;
     private final AchievementStateLoader achievementStateLoader;
 
     /**
      * Evaluates the personal records of the given sets, in the order they were
-     * performed.
+     * completed.
      *
      * @param userId the user the records belong to
-     * @param sets the sets to evaluate, in the order they were performed
+     * @param sets the sets to evaluate, in completion-time order
      * @return the achievements unlocked by the sets
      */
+    @Transactional
     public List<UnlockedAchievementResult> evaluateSets(UUID userId, List<TrainingSetProjection> sets) {
 
         if (sets.isEmpty()) {
             return List.of();
         }
 
+        recordEvaluationLockRepository.lockUserForRecordEvaluation(userId);
+        return evaluateSetsAfterLock(userId, sets);
+    }
+
+    private List<UnlockedAchievementResult> evaluateSetsAfterLock(UUID userId, List<TrainingSetProjection> sets) {
+
         Set<UUID> exerciseIds =
                 sets.stream().map(TrainingSetProjection::exerciseId).collect(Collectors.toSet());
+        Map<UUID, List<TrainingSetProjection>> setsToRebuild = new HashMap<>();
+        for (UUID exerciseId : exerciseIds) {
+            List<TrainingSetProjection> incomingSets = sets.stream()
+                    .filter(set -> set.exerciseId().equals(exerciseId))
+                    .toList();
+            Instant earliestIncomingCompletion = incomingSets.stream()
+                    .map(PersonalRecordEvaluator::completionTime)
+                    .min(Comparator.naturalOrder())
+                    .orElseThrow();
+
+            if (trainingSetRepository.hasCompletedSetsAfter(
+                    userId,
+                    exerciseId,
+                    earliestIncomingCompletion,
+                    incomingSets.stream().map(TrainingSetProjection::setId).toList())) {
+                List<TrainingSetProjection> exerciseSets =
+                        trainingSetRepository.findCompletedSetsOfExercise(userId, exerciseId);
+                personalRecordRepository.deleteByUserIdAndExerciseId(userId, exerciseId);
+                personalRecordHistoryRepository.deleteByUserIdAndExerciseId(userId, exerciseId);
+                setsToRebuild.put(exerciseId, exerciseSets);
+            }
+        }
+
         Map<RecordKey, Double> records = loadRecordValues(userId, exerciseIds);
 
         List<AchievementDefinition> definitions =
@@ -80,7 +117,14 @@ public class PersonalRecordEvaluator {
 
         List<UnlockedAchievementResult> unlocked = new ArrayList<>();
 
-        for (TrainingSetProjection set : sets) {
+        List<TrainingSetProjection> setsToEvaluate = new ArrayList<>();
+        sets.stream()
+                .filter(set -> !setsToRebuild.containsKey(set.exerciseId()))
+                .forEach(setsToEvaluate::add);
+        setsToRebuild.values().forEach(setsToEvaluate::addAll);
+        setsToEvaluate.sort(Comparator.comparing(PersonalRecordEvaluator::completionTime));
+
+        for (TrainingSetProjection set : setsToEvaluate) {
             for (RecordCandidate candidate : candidatesOf(set)) {
                 RecordKey key = new RecordKey(set.exerciseId(), candidate.metric(), candidate.weightKg());
                 Double current = records.get(key);
@@ -89,7 +133,7 @@ public class PersonalRecordEvaluator {
                     continue;
                 }
 
-                personalRecordRepository.upsert(
+                int updated = personalRecordRepository.upsert(
                         UUID.randomUUID(),
                         userId,
                         set.exerciseId(),
@@ -98,7 +142,21 @@ public class PersonalRecordEvaluator {
                         candidate.value(),
                         set.setId(),
                         set.sessionId(),
-                        set.performedAt());
+                        completionTime(set));
+                if (updated == 0) {
+                    continue;
+                }
+
+                personalRecordHistoryRepository.save(PersonalRecordHistory.builder()
+                        .userId(userId)
+                        .exerciseId(set.exerciseId())
+                        .metric(candidate.metric())
+                        .weightKg(candidate.weightKg())
+                        .value(candidate.value())
+                        .setId(set.setId())
+                        .sessionId(set.sessionId())
+                        .achievedAt(completionTime(set))
+                        .build());
                 records.put(key, candidate.value());
 
                 unlocked.addAll(unlockAchievements(userId, set, candidate, definitionsByMetric, states));
@@ -106,6 +164,10 @@ public class PersonalRecordEvaluator {
         }
 
         return unlocked;
+    }
+
+    private static Instant completionTime(TrainingSetProjection set) {
+        return set.completedAt() != null ? set.completedAt() : set.performedAt();
     }
 
     /**
@@ -118,13 +180,16 @@ public class PersonalRecordEvaluator {
      * @param userId the user the records belong to
      * @param exerciseId the exercise whose records are recalculated
      */
+    @Transactional
     public void refreshExerciseRecords(UUID userId, UUID exerciseId) {
 
+        recordEvaluationLockRepository.lockUserForRecordEvaluation(userId);
         List<TrainingSetProjection> sets = trainingSetRepository.findCompletedSetsOfExercise(userId, exerciseId);
 
         personalRecordRepository.deleteByUserIdAndExerciseId(userId, exerciseId);
+        personalRecordHistoryRepository.deleteByUserIdAndExerciseId(userId, exerciseId);
 
-        evaluateSets(userId, sets);
+        evaluateSetsAfterLock(userId, sets);
     }
 
     private List<UnlockedAchievementResult> unlockAchievements(
@@ -141,13 +206,38 @@ public class PersonalRecordEvaluator {
             UUID scopeExerciseId = definition.getScope() == AchievementScope.PER_EXERCISE ? set.exerciseId() : null;
             AchievementKey key = new AchievementKey(definition.getId(), scopeExerciseId);
             UserAchievement existing = states.get(key);
+            Instant unlockedAt = completionTime(set);
 
             if (existing != null && existing.isUnlocked()) {
+                if (existing.getUnlockedAt() != null && !unlockedAt.isBefore(existing.getUnlockedAt())) {
+                    continue;
+                }
+
+                userAchievementRepository.upsert(
+                        existing.getId(),
+                        userId,
+                        definition.getId(),
+                        scopeExerciseId,
+                        null,
+                        true,
+                        unlockedAt,
+                        set.sessionId(),
+                        set.setId());
+
+                states.put(
+                        key,
+                        UserAchievement.builder()
+                                .id(existing.getId())
+                                .userId(userId)
+                                .definition(definition)
+                                .exerciseId(scopeExerciseId)
+                                .unlocked(true)
+                                .unlockedAt(unlockedAt)
+                                .build());
                 continue;
             }
 
             UUID id = existing != null ? existing.getId() : UUID.randomUUID();
-            Instant unlockedAt = set.performedAt();
 
             userAchievementRepository.upsert(
                     id,
@@ -172,7 +262,7 @@ public class PersonalRecordEvaluator {
                             .build());
 
             unlocked.add(new UnlockedAchievementResult(
-                    id, definition.getCode(), definition.getName(), scopeExerciseId, unlockedAt));
+                    id, definition.getCode(), definition.getName(), scopeExerciseId, unlockedAt, set.setId()));
         }
 
         return unlocked;

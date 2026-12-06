@@ -3,6 +3,7 @@ package dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,7 +32,7 @@ public class TrainingSetRepository {
      * Loads the completed sets of a session, in the order they were performed.
      *
      * @param sessionId the session to read
-     * @return the completed sets, ordered by exercise position and set number
+     * @return the completed sets, ordered by completion timestamp
      */
     public List<TrainingSetProjection> findCompletedSetsOfSession(UUID sessionId) {
 
@@ -44,13 +45,14 @@ public class TrainingSetRepository {
                     ss.weight_kg,
                     ss.duration_seconds,
                     ss.distance_km,
+                    COALESCE(ss.completed_at, ss.updated_at, ws.completed_at, ws.started_at) AS set_completed_at,
                     COALESCE(ws.completed_at, ws.started_at) AS performed_at
                 FROM session_sets ss
                 JOIN session_exercises se ON ss.session_exercise_id = se.id
                 JOIN workout_sessions ws ON se.session_id = ws.id
                 WHERE se.session_id = :sessionId
                     AND ss.completed = true
-                ORDER BY se.position ASC, ss.set_number ASC
+                ORDER BY set_completed_at ASC NULLS LAST, se.position ASC, ss.set_number ASC
             """;
 
         MapSqlParameterSource params = new MapSqlParameterSource().addValue("sessionId", sessionId);
@@ -77,6 +79,7 @@ public class TrainingSetRepository {
                     ss.weight_kg,
                     ss.duration_seconds,
                     ss.distance_km,
+                    COALESCE(ss.completed_at, ss.updated_at, ws.completed_at, ws.started_at) AS set_completed_at,
                     COALESCE(ws.completed_at, ws.started_at) AS performed_at
                 FROM session_sets ss
                 JOIN session_exercises se ON ss.session_exercise_id = se.id
@@ -91,6 +94,41 @@ public class TrainingSetRepository {
 
         return jdbcTemplate.query(sql, params, TrainingSetRepository::mapRow).stream()
                 .findFirst();
+    }
+
+    /**
+     * Checks whether an exercise has a completed set later than the given
+     * completion time.
+     *
+     * @param userId the owner of the session
+     * @param exerciseId the exercise to check
+     * @param completedAt the completion time to compare against
+     * @param excludedSetIds sets included in the current evaluation batch
+     * @return whether a later completed set exists
+     */
+    public boolean hasCompletedSetsAfter(UUID userId, UUID exerciseId, Instant completedAt, List<UUID> excludedSetIds) {
+
+        String sql = """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM session_sets ss
+                    JOIN session_exercises se ON ss.session_exercise_id = se.id
+                    JOIN workout_sessions ws ON se.session_id = ws.id
+                    WHERE se.exercise_id = :exerciseId
+                        AND ws.user_id = :userId
+                        AND ss.completed = true
+                        AND COALESCE(ss.completed_at, ss.updated_at, ws.completed_at, ws.started_at) > :completedAt
+                        AND ss.id NOT IN (:excludedSetIds)
+                )
+                """;
+
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("userId", userId)
+                .addValue("exerciseId", exerciseId)
+                .addValue("completedAt", Timestamp.from(completedAt))
+                .addValue("excludedSetIds", excludedSetIds);
+
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(sql, params, Boolean.class));
     }
 
     /**
@@ -115,6 +153,7 @@ public class TrainingSetRepository {
                     ss.weight_kg,
                     ss.duration_seconds,
                     ss.distance_km,
+                    COALESCE(ss.completed_at, ss.updated_at, ws.completed_at, ws.started_at) AS set_completed_at,
                     COALESCE(ws.completed_at, ws.started_at) AS performed_at
                 FROM session_sets ss
                 JOIN session_exercises se ON ss.session_exercise_id = se.id
@@ -122,7 +161,8 @@ public class TrainingSetRepository {
                 WHERE se.exercise_id = :exerciseId
                     AND ws.user_id = :userId
                     AND ss.completed = true
-                ORDER BY ws.completed_at ASC NULLS LAST, se.position ASC, ss.set_number ASC
+                ORDER BY set_completed_at ASC NULLS LAST,
+                    se.position ASC, ss.set_number ASC
             """;
 
         MapSqlParameterSource params =
@@ -132,6 +172,7 @@ public class TrainingSetRepository {
     }
 
     private static TrainingSetProjection mapRow(ResultSet rs, int rowNum) throws SQLException {
+        Timestamp completedAt = rs.getTimestamp("set_completed_at");
         Timestamp performedAt = rs.getTimestamp("performed_at");
         return new TrainingSetProjection(
                 rs.getObject("set_id", UUID.class),
@@ -141,6 +182,7 @@ public class TrainingSetRepository {
                 (Double) rs.getObject("weight_kg"),
                 (Integer) rs.getObject("duration_seconds"),
                 (Double) rs.getObject("distance_km"),
+                completedAt == null ? null : completedAt.toInstant(),
                 performedAt == null ? null : performedAt.toInstant());
     }
 }
