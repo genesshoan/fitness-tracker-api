@@ -13,7 +13,7 @@ description = 'fitness-tracker-api'
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(25)
     }
 }
 
@@ -96,6 +96,14 @@ dependencies {
     testImplementation 'net.datafaker:datafaker:2.4.2'
 
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+graalvmNative {
+    binaries {
+        main {
+            classpath(sourceSets.main.output)
+        }
+    }
 }
 
 tasks.named('test') {
