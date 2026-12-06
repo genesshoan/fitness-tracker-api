@@ -79,13 +79,19 @@ public class PersonalRecordEvaluator {
                 sets.stream().map(TrainingSetProjection::exerciseId).collect(Collectors.toSet());
         Map<UUID, List<TrainingSetProjection>> setsToRebuild = new HashMap<>();
         for (UUID exerciseId : exerciseIds) {
-            Instant latestIncomingCompletion = sets.stream()
+            List<TrainingSetProjection> incomingSets = sets.stream()
                     .filter(set -> set.exerciseId().equals(exerciseId))
+                    .toList();
+            Instant earliestIncomingCompletion = incomingSets.stream()
                     .map(PersonalRecordEvaluator::completionTime)
-                    .max(Comparator.naturalOrder())
+                    .min(Comparator.naturalOrder())
                     .orElseThrow();
 
-            if (trainingSetRepository.hasCompletedSetsAfter(userId, exerciseId, latestIncomingCompletion)) {
+            if (trainingSetRepository.hasCompletedSetsAfter(
+                    userId,
+                    exerciseId,
+                    earliestIncomingCompletion,
+                    incomingSets.stream().map(TrainingSetProjection::setId).toList())) {
                 List<TrainingSetProjection> exerciseSets =
                         trainingSetRepository.findCompletedSetsOfExercise(userId, exerciseId);
                 personalRecordRepository.deleteByUserIdAndExerciseId(userId, exerciseId);
@@ -136,7 +142,7 @@ public class PersonalRecordEvaluator {
                         candidate.value(),
                         set.setId(),
                         set.sessionId(),
-                        set.performedAt());
+                        completionTime(set));
                 if (updated == 0) {
                     continue;
                 }
@@ -256,7 +262,7 @@ public class PersonalRecordEvaluator {
                             .build());
 
             unlocked.add(new UnlockedAchievementResult(
-                    id, definition.getCode(), definition.getName(), scopeExerciseId, unlockedAt));
+                    id, definition.getCode(), definition.getName(), scopeExerciseId, unlockedAt, set.setId()));
         }
 
         return unlocked;

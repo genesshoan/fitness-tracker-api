@@ -1,6 +1,7 @@
 package dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence;
 
 import java.time.Instant;
+import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
@@ -38,14 +39,28 @@ class TrainingSetRepositoryTest extends AbstractPostgresTest {
         var sessionExercise = testEntityFactory.createAndPersistSessionExercise(session, exercise);
         Instant earlierCompletion = sessionStartedAt.plusSeconds(600);
         Instant laterCompletion = sessionStartedAt.plusSeconds(1200);
-        testEntityFactory.createAndPersistSessionSet(SessionSetBuilder.aSessionSet(testEntityFactory.faker())
-                .forSessionExercise(sessionExercise)
-                .withCompleted(true)
-                .withCompletedAt(laterCompletion));
+        var earlierSet =
+                testEntityFactory.createAndPersistSessionSet(SessionSetBuilder.aSessionSet(testEntityFactory.faker())
+                        .forSessionExercise(sessionExercise)
+                        .withCompleted(true)
+                        .withCompletedAt(earlierCompletion));
+        var laterSet =
+                testEntityFactory.createAndPersistSessionSet(SessionSetBuilder.aSessionSet(testEntityFactory.faker())
+                        .forSessionExercise(sessionExercise)
+                        .withCompleted(true)
+                        .withCompletedAt(laterCompletion));
 
-        assertThat(trainingSetRepository.hasCompletedSetsAfter(user.getId(), exercise.getId(), earlierCompletion))
+        assertThat(trainingSetRepository.hasCompletedSetsAfter(
+                        user.getId(), exercise.getId(), earlierCompletion, List.of(earlierSet.getId())))
                 .isTrue();
-        assertThat(trainingSetRepository.hasCompletedSetsAfter(user.getId(), exercise.getId(), laterCompletion))
+        assertThat(trainingSetRepository.hasCompletedSetsAfter(
+                        user.getId(),
+                        exercise.getId(),
+                        earlierCompletion,
+                        List.of(earlierSet.getId(), laterSet.getId())))
+                .isFalse();
+        assertThat(trainingSetRepository.hasCompletedSetsAfter(
+                        user.getId(), exercise.getId(), laterCompletion, List.of(laterSet.getId())))
                 .isFalse();
     }
 

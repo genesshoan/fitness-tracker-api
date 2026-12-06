@@ -103,9 +103,10 @@ public class TrainingSetRepository {
      * @param userId the owner of the session
      * @param exerciseId the exercise to check
      * @param completedAt the completion time to compare against
+     * @param excludedSetIds sets included in the current evaluation batch
      * @return whether a later completed set exists
      */
-    public boolean hasCompletedSetsAfter(UUID userId, UUID exerciseId, Instant completedAt) {
+    public boolean hasCompletedSetsAfter(UUID userId, UUID exerciseId, Instant completedAt, List<UUID> excludedSetIds) {
 
         String sql = """
                 SELECT EXISTS (
@@ -117,13 +118,15 @@ public class TrainingSetRepository {
                         AND ws.user_id = :userId
                         AND ss.completed = true
                         AND COALESCE(ss.completed_at, ss.updated_at, ws.completed_at, ws.started_at) > :completedAt
+                        AND ss.id NOT IN (:excludedSetIds)
                 )
                 """;
 
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("userId", userId)
                 .addValue("exerciseId", exerciseId)
-                .addValue("completedAt", Timestamp.from(completedAt));
+                .addValue("completedAt", Timestamp.from(completedAt))
+                .addValue("excludedSetIds", excludedSetIds);
 
         return Boolean.TRUE.equals(jdbcTemplate.queryForObject(sql, params, Boolean.class));
     }

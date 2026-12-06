@@ -160,6 +160,17 @@ class PersonalRecordEvaluatorTest {
         assertThat(historyCaptor.getAllValues())
                 .extracting(PersonalRecordHistory::getAchievedAt)
                 .containsOnly(completedAt);
+        verify(personalRecordRepository)
+                .upsert(
+                        any(UUID.class),
+                        eq(userId),
+                        eq(exerciseId),
+                        eq(PersonalRecordMetric.MAX_WEIGHT),
+                        isNull(),
+                        eq(100.0),
+                        eq(setId),
+                        eq(sessionId),
+                        eq(completedAt));
     }
 
     @Test
@@ -184,6 +195,17 @@ class PersonalRecordEvaluatorTest {
         assertThat(historyCaptor.getAllValues())
                 .extracting(PersonalRecordHistory::getAchievedAt)
                 .containsOnly(PERFORMED_AT);
+        verify(personalRecordRepository)
+                .upsert(
+                        any(UUID.class),
+                        eq(userId),
+                        eq(exerciseId),
+                        eq(PersonalRecordMetric.MAX_WEIGHT),
+                        isNull(),
+                        eq(100.0),
+                        eq(set.setId()),
+                        eq(set.sessionId()),
+                        eq(PERFORMED_AT));
     }
 
     @Test
@@ -193,27 +215,41 @@ class PersonalRecordEvaluatorTest {
         UUID exerciseId = UUID.randomUUID();
         UUID sessionId = UUID.randomUUID();
         UUID earlierSetId = UUID.randomUUID();
+        UUID alreadyEvaluatedSetId = UUID.randomUUID();
         UUID laterSetId = UUID.randomUUID();
         Instant earlierCompletion = PERFORMED_AT.plusSeconds(600);
-        Instant laterCompletion = PERFORMED_AT.plusSeconds(1200);
+        Instant alreadyEvaluatedCompletion = PERFORMED_AT.plusSeconds(1200);
+        Instant laterCompletion = PERFORMED_AT.plusSeconds(1800);
         TrainingSetProjection earlierSet = new TrainingSetProjection(
                 earlierSetId, exerciseId, sessionId, 10, 100.0, null, null, earlierCompletion, PERFORMED_AT);
+        TrainingSetProjection alreadyEvaluatedSet = new TrainingSetProjection(
+                alreadyEvaluatedSetId,
+                exerciseId,
+                sessionId,
+                10,
+                105.0,
+                null,
+                null,
+                alreadyEvaluatedCompletion,
+                PERFORMED_AT);
         TrainingSetProjection laterSet = new TrainingSetProjection(
                 laterSetId, exerciseId, sessionId, 10, 110.0, null, null, laterCompletion, PERFORMED_AT);
         AchievementDefinition definition =
                 recordDefinition("PR_MAX_WEIGHT_PER_EXERCISE", AchievementScope.PER_EXERCISE);
 
-        when(trainingSetRepository.hasCompletedSetsAfter(userId, exerciseId, earlierCompletion))
+        when(trainingSetRepository.hasCompletedSetsAfter(
+                        userId, exerciseId, earlierCompletion, List.of(earlierSetId, laterSetId)))
                 .thenReturn(true);
         when(trainingSetRepository.findCompletedSetsOfExercise(userId, exerciseId))
-                .thenReturn(List.of(earlierSet, laterSet));
+                .thenReturn(List.of(earlierSet, alreadyEvaluatedSet, laterSet));
         when(achievementDefinitionRepository.findByRuleTypeAndActiveTrue(RuleType.PERSONAL_RECORD))
                 .thenReturn(List.of(definition));
         when(achievementStateLoader.load(eq(userId), any())).thenReturn(Map.of());
         when(personalRecordRepository.findByUserIdAndExerciseIdIn(eq(userId), any()))
                 .thenReturn(List.of());
 
-        List<UnlockedAchievementResult> unlocked = personalRecordEvaluator.evaluateSets(userId, List.of(earlierSet));
+        List<UnlockedAchievementResult> unlocked =
+                personalRecordEvaluator.evaluateSets(userId, List.of(earlierSet, laterSet));
 
         verify(personalRecordRepository).deleteByUserIdAndExerciseId(userId, exerciseId);
         verify(personalRecordHistoryRepository).deleteByUserIdAndExerciseId(userId, exerciseId);
@@ -223,12 +259,13 @@ class PersonalRecordEvaluatorTest {
         assertThat(historyCaptor.getAllValues())
                 .filteredOn(history -> history.getMetric() == PersonalRecordMetric.MAX_WEIGHT)
                 .extracting(PersonalRecordHistory::getSetId)
-                .containsExactly(earlierSetId, laterSetId);
+                .containsExactly(earlierSetId, alreadyEvaluatedSetId, laterSetId);
         assertThat(historyCaptor.getAllValues())
                 .filteredOn(history -> history.getMetric() == PersonalRecordMetric.MAX_WEIGHT)
                 .extracting(PersonalRecordHistory::getAchievedAt)
-                .containsExactly(earlierCompletion, laterCompletion);
+                .containsExactly(earlierCompletion, alreadyEvaluatedCompletion, laterCompletion);
         assertThat(unlocked).extracting(UnlockedAchievementResult::code).containsExactly("PR_MAX_WEIGHT_PER_EXERCISE");
+        assertThat(unlocked).extracting(UnlockedAchievementResult::sourceSetId).containsExactly(earlierSetId);
         verify(userAchievementRepository)
                 .upsert(
                         any(UUID.class),
@@ -267,7 +304,7 @@ class PersonalRecordEvaluatorTest {
                 .unlockedAt(laterCompletion)
                 .build();
 
-        when(trainingSetRepository.hasCompletedSetsAfter(userId, exerciseId, earlierCompletion))
+        when(trainingSetRepository.hasCompletedSetsAfter(userId, exerciseId, earlierCompletion, List.of(earlierSetId)))
                 .thenReturn(true);
         when(trainingSetRepository.findCompletedSetsOfExercise(userId, exerciseId))
                 .thenReturn(List.of(earlierSet, laterSet));

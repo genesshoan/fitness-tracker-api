@@ -43,6 +43,18 @@ public interface EvaluateAchievementsUseCase {
     List<UnlockedAchievementResult> onSetCompleted(UUID userId, UUID sessionId, UUID setId);
 
     /**
+     * Evaluates personal records for a batch of completed sets.
+     *
+     * <p>Sets are evaluated together so the evaluator can distinguish other
+     * already-evaluated work from sets in this same batch.</p>
+     *
+     * @param userId the user the achievements belong to
+     * @param setIds the completed sets to evaluate
+     * @return the achievements unlocked by the batch
+     */
+    List<UnlockedAchievementResult> onSetsCompleted(UUID userId, List<UUID> setIds);
+
+    /**
      * Recalculates the personal records of a user for one exercise.
      *
      * <p>This is the repair path for the operations that invalidate a record,
