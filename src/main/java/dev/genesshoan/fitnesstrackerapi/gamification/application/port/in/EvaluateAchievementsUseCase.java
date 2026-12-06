@@ -16,6 +16,12 @@ import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.
 public interface EvaluateAchievementsUseCase {
 
     /**
+     * Serializes record-affecting workout mutations for a user. Call within the
+     * workout transaction before acquiring session or set locks.
+     */
+    void lockForWorkoutMutation(UUID userId);
+
+    /**
      * Evaluates the achievements of a user after a workout session was completed.
      *
      * <p>The threshold achievements are evaluated against the training totals of
