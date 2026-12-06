@@ -259,6 +259,28 @@ class AchievementEvaluationServiceTest {
     }
 
     @Test
+    @DisplayName("Should evaluate completed sets as one batch")
+    void onSetsCompleted_ShouldEvaluateTheGivenSetsTogether() {
+        UUID userId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        UUID firstSetId = UUID.randomUUID();
+        UUID secondSetId = UUID.randomUUID();
+        TrainingSetProjection firstSet = new TrainingSetProjection(
+                firstSetId, UUID.randomUUID(), sessionId, 10, 100.0, null, null, Instant.now());
+        TrainingSetProjection secondSet = new TrainingSetProjection(
+                secondSetId, UUID.randomUUID(), sessionId, 10, 110.0, null, null, Instant.now());
+
+        when(trainingSetRepository.findCompletedSet(firstSetId, userId)).thenReturn(java.util.Optional.of(firstSet));
+        when(trainingSetRepository.findCompletedSet(secondSetId, userId)).thenReturn(java.util.Optional.of(secondSet));
+        when(personalRecordEvaluator.evaluateSets(userId, List.of(firstSet, secondSet)))
+                .thenReturn(List.of());
+
+        achievementEvaluationService.onSetsCompleted(userId, List.of(firstSetId, secondSetId));
+
+        verify(personalRecordEvaluator).evaluateSets(userId, List.of(firstSet, secondSet));
+    }
+
+    @Test
     @DisplayName("Should evaluate nothing when the set does not belong to the user")
     void onSetCompleted_ShouldEvaluateNothingWhenTheSetIsNotFound() {
         // Given
