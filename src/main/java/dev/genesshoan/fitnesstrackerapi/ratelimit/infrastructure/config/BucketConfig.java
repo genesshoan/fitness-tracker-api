@@ -2,8 +2,13 @@ package dev.genesshoan.fitnesstrackerapi.ratelimit.infrastructure.config;
 
 import java.time.Duration;
 
+import org.springframework.aot.hint.MemberCategory;
+import org.springframework.aot.hint.RuntimeHints;
+import org.springframework.aot.hint.RuntimeHintsRegistrar;
+import org.springframework.aot.hint.TypeReference;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.ImportRuntimeHints;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.bucket4j.caffeine.Bucket4jCaffeine;
@@ -18,6 +23,7 @@ import io.github.bucket4j.distributed.proxy.ProxyManager;
  * single-instance deployment this avoids an external dependency such as Redis.
  */
 @Configuration
+@ImportRuntimeHints(BucketConfig.CaffeineRuntimeHints.class)
 public class BucketConfig {
 
     private static final long MAX_BUCKETS = 100_000;
@@ -37,5 +43,17 @@ public class BucketConfig {
                 .expirationAfterWrite(
                         ExpirationAfterWriteStrategy.basedOnTimeForRefillingBucketUpToMax(KEEP_AFTER_FULL_REFILL))
                 .build();
+    }
+
+    static class CaffeineRuntimeHints implements RuntimeHintsRegistrar {
+
+        @Override
+        public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
+            hints.reflection()
+                    .registerType(
+                            TypeReference.of("com.github.benmanes.caffeine.cache.SSMSA"),
+                            MemberCategory.DECLARED_FIELDS,
+                            MemberCategory.INVOKE_DECLARED_CONSTRUCTORS);
+        }
     }
 }
