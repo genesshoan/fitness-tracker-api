@@ -1692,6 +1692,24 @@ class WorkoutSessionServiceTest {
     }
 
     @Test
+    @DisplayName("Should reject a completed session that ends before it starts")
+    void should_rejectCompletedSessionEndingBeforeItStarts() {
+        Instant startedAt = Instant.parse("2025-01-01T11:00:00Z");
+        WorkoutSessionRequest request = new WorkoutSessionRequest(
+                SessionStatus.COMPLETED,
+                startedAt,
+                startedAt.minusSeconds(3600),
+                null,
+                List.of(new SessionExerciseRequest(
+                        1, null, UUID.randomUUID(), List.of(new SessionSetRequest(1, 10, 20.0, null, null, true)))));
+
+        assertThatThrownBy(() -> workoutSessionService.createWorkoutSessionFromScratch(request, UUID.randomUUID()))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("completedAt cannot be before startedAt");
+        verifyNoInteractions(exerciseQueryUseCase, workoutSessionRepository);
+    }
+
+    @Test
     @DisplayName("Should reject completion time for in progress session")
     void should_rejectCompletionTimeForInProgressSession() {
         WorkoutSessionRequest request = new WorkoutSessionRequest(

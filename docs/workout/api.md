@@ -21,6 +21,6 @@ All endpoints require JWT authentication and operate only on the authenticated u
 | PATCH | `/api/v1/sessions/{sessionId}/exercises/{sessionExerciseId}/sets/{setId}/incomplete` | Mark set as incomplete |
 | DELETE | `/api/v1/sessions/{sessionId}/exercises/{sessionExerciseId}/sets/{setId}` | Delete set |
 
-Create requests require `status` and `startedAt`. A completed request also requires `completedAt` and at least one exercise; `completedAt` cannot be in the future. Exercise and set metrics must match the exercise category.
+Create requests require `status` and `startedAt`. A completed request also requires `completedAt` and at least one exercise; `completedAt` must be at or after `startedAt` and cannot be in the future. Exercise and set metrics must match the exercise category.
 
 Successful creation returns `201`; updates return `200` or `204` as described by the endpoint; invalid mutation after completion returns `400`.

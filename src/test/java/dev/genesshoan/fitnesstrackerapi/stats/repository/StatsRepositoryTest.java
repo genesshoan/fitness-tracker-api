@@ -127,6 +127,20 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("Should exclude reversed timestamps from training duration without changing the workout count")
+    void getTrainingMetrics_shouldExcludeReversedTimestampsFromDuration() {
+        User user = testEntityFactory.createAndPersistUser();
+        Instant startedAt = Instant.parse("2026-09-10T10:00:00Z");
+        persistCompletedSession(user, startedAt, startedAt.plusSeconds(3600));
+        persistCompletedSession(user, startedAt, startedAt.minusSeconds(600));
+
+        TrainingMetricsProjection metrics = statsRepository.getTrainingMetrics(user.getId());
+
+        assertThat(metrics.totalWorkouts()).isEqualTo(2);
+        assertThat(metrics.totalTrainingSeconds()).isEqualTo(3600);
+    }
+
+    @Test
     @DisplayName("Should scope training duration to the requested user")
     void getTrainingMetrics_shouldNotIncludeAnotherUsersSessionDuration() {
         User user = testEntityFactory.createAndPersistUser();
