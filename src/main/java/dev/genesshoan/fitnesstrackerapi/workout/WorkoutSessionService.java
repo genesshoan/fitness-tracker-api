@@ -991,6 +991,10 @@ public class WorkoutSessionService {
             throw new BadRequestException("The completedAt field can only be provided for a completed workout session");
         }
 
+        if (dto.completedAt() != null && dto.completedAt().isBefore(dto.startedAt())) {
+            throw new BadRequestException("completedAt cannot be before startedAt");
+        }
+
         if (dto.status() == SessionStatus.COMPLETED && dto.exercises().isEmpty()) {
             throw new BadRequestException("A completed workout session must have at least one exercise");
         }
