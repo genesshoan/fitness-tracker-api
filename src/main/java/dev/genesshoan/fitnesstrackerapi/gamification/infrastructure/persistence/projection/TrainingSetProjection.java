@@ -16,6 +16,7 @@ import java.util.UUID;
  * @param distanceKm the covered distance
  * @param completedAt the instant this set was completed
  * @param performedAt the instant the training happened
+ * @param completionOrder stable acceptance order for sets with the same completion time
  */
 public record TrainingSetProjection(
         UUID setId,
@@ -26,7 +27,21 @@ public record TrainingSetProjection(
         Integer durationSeconds,
         Double distanceKm,
         Instant completedAt,
-        Instant performedAt) {
+        Instant performedAt,
+        long completionOrder) {
+
+    public TrainingSetProjection(
+            UUID setId,
+            UUID exerciseId,
+            UUID sessionId,
+            Integer reps,
+            Double weightKg,
+            Integer durationSeconds,
+            Double distanceKm,
+            Instant completedAt,
+            Instant performedAt) {
+        this(setId, exerciseId, sessionId, reps, weightKg, durationSeconds, distanceKm, completedAt, performedAt, 0);
+    }
 
     public TrainingSetProjection(
             UUID setId,
@@ -37,6 +52,6 @@ public record TrainingSetProjection(
             Integer durationSeconds,
             Double distanceKm,
             Instant performedAt) {
-        this(setId, exerciseId, sessionId, reps, weightKg, durationSeconds, distanceKm, performedAt, performedAt);
+        this(setId, exerciseId, sessionId, reps, weightKg, durationSeconds, distanceKm, performedAt, performedAt, 0);
     }
 }

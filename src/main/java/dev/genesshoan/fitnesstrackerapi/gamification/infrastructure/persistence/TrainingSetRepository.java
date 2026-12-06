@@ -45,6 +45,7 @@ public class TrainingSetRepository {
                     ss.weight_kg,
                     ss.duration_seconds,
                     ss.distance_km,
+                    ss.completion_order,
                     COALESCE(ss.completed_at, ss.updated_at, ws.completed_at, ws.started_at) AS set_completed_at,
                     COALESCE(ws.completed_at, ws.started_at) AS performed_at
                 FROM session_sets ss
@@ -52,7 +53,7 @@ public class TrainingSetRepository {
                 JOIN workout_sessions ws ON se.session_id = ws.id
                 WHERE se.session_id = :sessionId
                     AND ss.completed = true
-                ORDER BY set_completed_at ASC NULLS LAST, se.position ASC, ss.set_number ASC
+                ORDER BY set_completed_at ASC NULLS LAST, ss.completion_order ASC
             """;
 
         MapSqlParameterSource params = new MapSqlParameterSource().addValue("sessionId", sessionId);
@@ -79,6 +80,7 @@ public class TrainingSetRepository {
                     ss.weight_kg,
                     ss.duration_seconds,
                     ss.distance_km,
+                    ss.completion_order,
                     COALESCE(ss.completed_at, ss.updated_at, ws.completed_at, ws.started_at) AS set_completed_at,
                     COALESCE(ws.completed_at, ws.started_at) AS performed_at
                 FROM session_sets ss
@@ -103,10 +105,12 @@ public class TrainingSetRepository {
      * @param userId the owner of the session
      * @param exerciseId the exercise to check
      * @param completedAt the completion time to compare against
+     * @param completionOrder acceptance order of the set being compared
      * @param excludedSetIds sets included in the current evaluation batch
      * @return whether a later completed set exists
      */
-    public boolean hasCompletedSetsAfter(UUID userId, UUID exerciseId, Instant completedAt, List<UUID> excludedSetIds) {
+    public boolean hasCompletedSetsAfter(
+            UUID userId, UUID exerciseId, Instant completedAt, long completionOrder, List<UUID> excludedSetIds) {
 
         String sql = """
                 SELECT EXISTS (
@@ -117,7 +121,8 @@ public class TrainingSetRepository {
                     WHERE se.exercise_id = :exerciseId
                         AND ws.user_id = :userId
                         AND ss.completed = true
-                        AND COALESCE(ss.completed_at, ss.updated_at, ws.completed_at, ws.started_at) > :completedAt
+                        AND (COALESCE(ss.completed_at, ss.updated_at, ws.completed_at, ws.started_at), ss.completion_order)
+                            > (:completedAt, :completionOrder)
                         AND ss.id NOT IN (:excludedSetIds)
                 )
                 """;
@@ -126,6 +131,7 @@ public class TrainingSetRepository {
                 .addValue("userId", userId)
                 .addValue("exerciseId", exerciseId)
                 .addValue("completedAt", Timestamp.from(completedAt))
+                .addValue("completionOrder", completionOrder)
                 .addValue("excludedSetIds", excludedSetIds);
 
         return Boolean.TRUE.equals(jdbcTemplate.queryForObject(sql, params, Boolean.class));
@@ -153,6 +159,7 @@ public class TrainingSetRepository {
                     ss.weight_kg,
                     ss.duration_seconds,
                     ss.distance_km,
+                    ss.completion_order,
                     COALESCE(ss.completed_at, ss.updated_at, ws.completed_at, ws.started_at) AS set_completed_at,
                     COALESCE(ws.completed_at, ws.started_at) AS performed_at
                 FROM session_sets ss
@@ -161,8 +168,7 @@ public class TrainingSetRepository {
                 WHERE se.exercise_id = :exerciseId
                     AND ws.user_id = :userId
                     AND ss.completed = true
-                ORDER BY set_completed_at ASC NULLS LAST,
-                    se.position ASC, ss.set_number ASC
+                ORDER BY set_completed_at ASC NULLS LAST, ss.completion_order ASC
             """;
 
         MapSqlParameterSource params =
@@ -183,6 +189,7 @@ public class TrainingSetRepository {
                 (Integer) rs.getObject("duration_seconds"),
                 (Double) rs.getObject("distance_km"),
                 completedAt == null ? null : completedAt.toInstant(),
-                performedAt == null ? null : performedAt.toInstant());
+                performedAt == null ? null : performedAt.toInstant(),
+                rs.getLong("completion_order"));
     }
 }

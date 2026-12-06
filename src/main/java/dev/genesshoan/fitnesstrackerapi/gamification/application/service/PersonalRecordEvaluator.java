@@ -82,15 +82,14 @@ public class PersonalRecordEvaluator {
             List<TrainingSetProjection> incomingSets = sets.stream()
                     .filter(set -> set.exerciseId().equals(exerciseId))
                     .toList();
-            Instant earliestIncomingCompletion = incomingSets.stream()
-                    .map(PersonalRecordEvaluator::completionTime)
-                    .min(Comparator.naturalOrder())
-                    .orElseThrow();
+            TrainingSetProjection earliestIncomingSet =
+                    incomingSets.stream().min(COMPLETION_ORDER).orElseThrow();
 
             if (trainingSetRepository.hasCompletedSetsAfter(
                     userId,
                     exerciseId,
-                    earliestIncomingCompletion,
+                    completionTime(earliestIncomingSet),
+                    earliestIncomingSet.completionOrder(),
                     incomingSets.stream().map(TrainingSetProjection::setId).toList())) {
                 List<TrainingSetProjection> exerciseSets =
                         trainingSetRepository.findCompletedSetsOfExercise(userId, exerciseId);
@@ -122,7 +121,7 @@ public class PersonalRecordEvaluator {
                 .filter(set -> !setsToRebuild.containsKey(set.exerciseId()))
                 .forEach(setsToEvaluate::add);
         setsToRebuild.values().forEach(setsToEvaluate::addAll);
-        setsToEvaluate.sort(Comparator.comparing(PersonalRecordEvaluator::completionTime));
+        setsToEvaluate.sort(COMPLETION_ORDER);
 
         for (TrainingSetProjection set : setsToEvaluate) {
             for (RecordCandidate candidate : candidatesOf(set)) {
@@ -165,6 +164,10 @@ public class PersonalRecordEvaluator {
 
         return unlocked;
     }
+
+    private static final Comparator<TrainingSetProjection> COMPLETION_ORDER = Comparator.comparing(
+                    PersonalRecordEvaluator::completionTime)
+            .thenComparingLong(TrainingSetProjection::completionOrder);
 
     private static Instant completionTime(TrainingSetProjection set) {
         return set.completedAt() != null ? set.completedAt() : set.performedAt();
