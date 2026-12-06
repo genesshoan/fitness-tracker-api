@@ -162,6 +162,8 @@ public class WorkoutSessionService {
     @Transactional
     public WorkoutSessionResponse createWorkoutSessionFromScratch(WorkoutSessionRequest dto, UUID userId) {
 
+        evaluateAchievementsUseCase.lockForWorkoutMutation(userId);
+
         validateSessionRequest(dto);
 
         Map<String, List<String>> errors = new HashMap<>();
@@ -235,6 +237,8 @@ public class WorkoutSessionService {
     @Transactional
     public WorkoutSessionResponse completeWorkoutSession(UUID sessionId, UUID userId) {
 
+        evaluateAchievementsUseCase.lockForWorkoutMutation(userId);
+
         log.debug("Completing session workout: {} from user: {}", sessionId, userId);
 
         WorkoutSession session = getOrThrowResourceNotFound(
@@ -288,6 +292,8 @@ public class WorkoutSessionService {
     @Transactional
     public void deleteWorkoutSession(UUID sessionId, UUID userId) {
 
+        evaluateAchievementsUseCase.lockForWorkoutMutation(userId);
+
         log.debug("Deleting session workout: {} from user: {}", sessionId, userId);
 
         WorkoutSession session = getOrThrowResourceNotFound(
@@ -312,6 +318,8 @@ public class WorkoutSessionService {
      */
     @Transactional
     public SessionExerciseAddedResponse addNewSessionExercise(UUID sessionId, UUID userId, SessionExerciseRequest dto) {
+
+        evaluateAchievementsUseCase.lockForWorkoutMutation(userId);
 
         log.debug("Adding new session exercise into position: {} to session: {}", dto.position(), sessionId);
 
@@ -424,6 +432,8 @@ public class WorkoutSessionService {
     public List<SessionExercisePosition> deleteSessionExercise(
             UUID workoutSessionId, UUID sessionExerciseId, UUID userId) {
 
+        evaluateAchievementsUseCase.lockForWorkoutMutation(userId);
+
         log.debug("Removing session exercise: {} from session: {}", sessionExerciseId, workoutSessionId);
 
         WorkoutSession workoutSession = getOrThrowResourceNotFound(
@@ -461,6 +471,8 @@ public class WorkoutSessionService {
     @Transactional
     public SessionSetResponse addNewSessionSet(
             UUID workoutSessionId, UUID sessionExerciseId, UUID userId, SessionSetRequest dto) {
+
+        evaluateAchievementsUseCase.lockForWorkoutMutation(userId);
 
         log.debug("Adding new session set to session exercise: {}", sessionExerciseId);
 
@@ -501,6 +513,8 @@ public class WorkoutSessionService {
     @Transactional
     public SessionSetResponse updateSessionSet(
             UUID workoutSessionId, UUID sessionExerciseId, UUID sessionSetId, UUID userId, SessionSetRequest dto) {
+
+        evaluateAchievementsUseCase.lockForWorkoutMutation(userId);
 
         log.debug(
                 "Updating session set: {} from exercise: {}, session: {} and user:{}",
@@ -557,6 +571,8 @@ public class WorkoutSessionService {
     public SessionSetResponse markSessionSetComplete(
             UUID workoutSessionId, UUID sessionExerciseId, UUID sessionSetId, UUID userId) {
 
+        evaluateAchievementsUseCase.lockForWorkoutMutation(userId);
+
         log.debug(
                 "Marking session set: {} as complete from exercise: {}, session: {} and user: {}",
                 sessionSetId,
@@ -600,6 +616,8 @@ public class WorkoutSessionService {
     public SessionSetResponse markSessionSetIncomplete(
             UUID workoutSessionId, UUID sessionExerciseId, UUID sessionSetId, UUID userId) {
 
+        evaluateAchievementsUseCase.lockForWorkoutMutation(userId);
+
         log.debug(
                 "Marking session set: {} as incomplete from exercise: {}, session: {} and user: {}",
                 sessionSetId,
@@ -641,6 +659,8 @@ public class WorkoutSessionService {
     /** Removes a set, closing its number gap; a sole set removes the exercise. */
     @Transactional
     public void deleteSessionSet(UUID workoutSessionId, UUID sessionExerciseId, UUID sessionSetId, UUID userId) {
+
+        evaluateAchievementsUseCase.lockForWorkoutMutation(userId);
 
         log.debug(
                 "Deleting session set from exercise: {}, session: {} and user:{}",
