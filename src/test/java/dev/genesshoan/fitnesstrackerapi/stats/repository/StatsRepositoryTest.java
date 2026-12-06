@@ -121,14 +121,14 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
         assertThat(metrics.totalSets()).isEqualTo(3);
         assertThat(metrics.totalReps()).isEqualTo(23);
         assertThat(metrics.totalVolumeKg()).isEqualTo(1500.0);
-        assertThat(metrics.totalTrainingSeconds()).isEqualTo(3600);
+        assertThat(metrics.totalTrainingSeconds()).isEqualTo(60);
         assertThat(metrics.totalDistanceKm()).isEqualTo(2.5);
         assertThat(metrics.distinctExercises()).isEqualTo(2);
     }
 
     @Test
-    @DisplayName("Should exclude reversed timestamps from training duration without changing the workout count")
-    void getTrainingMetrics_shouldExcludeReversedTimestampsFromDuration() {
+    @DisplayName("Should not add or subtract training time for sessions without timed sets")
+    void getTrainingMetrics_shouldIgnoreSessionTimestampsForDuration() {
         User user = testEntityFactory.createAndPersistUser();
         Instant startedAt = Instant.parse("2026-09-10T10:00:00Z");
         persistCompletedSession(user, startedAt, startedAt.plusSeconds(3600));
@@ -137,7 +137,7 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
         TrainingMetricsProjection metrics = statsRepository.getTrainingMetrics(user.getId());
 
         assertThat(metrics.totalWorkouts()).isEqualTo(2);
-        assertThat(metrics.totalTrainingSeconds()).isEqualTo(3600);
+        assertThat(metrics.totalTrainingSeconds()).isZero();
     }
 
     @Test
@@ -146,7 +146,10 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
         User user = testEntityFactory.createAndPersistUser();
         User otherUser = testEntityFactory.createAndPersistUser();
         Instant startedAt = Instant.parse("2026-09-10T10:00:00Z");
-        persistCompletedSession(otherUser, startedAt, startedAt.plusSeconds(1800));
+        WorkoutSession session = persistCompletedSession(otherUser, startedAt, startedAt.plusSeconds(1800));
+        SessionExercise exercise = testEntityFactory.createAndPersistSessionExercise(
+                session, testEntityFactory.createAndPersistExercise());
+        persistSet(exercise, 1, null, null, 1800, null, true);
 
         TrainingMetricsProjection metrics = statsRepository.getTrainingMetrics(user.getId());
 
@@ -163,13 +166,13 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
         WorkoutSession completedSession = persistCompletedSession(user, startedAt, startedAt.plusSeconds(3600));
         SessionExercise completedExercise =
                 testEntityFactory.createAndPersistSessionExercise(completedSession, exercise);
-        persistSet(completedExercise, 1, 10, 100.0, null, null, true);
+        persistSet(completedExercise, 1, 10, 100.0, 60, null, true);
 
         WorkoutSession inProgressSession = persistSession(user, SessionStatus.IN_PROGRESS, startedAt, null);
         SessionExercise inProgressExercise =
                 testEntityFactory.createAndPersistSessionExercise(inProgressSession, exercise);
-        persistSet(inProgressExercise, 1, 10, 100.0, null, null, true);
-        persistSet(completedExercise, 2, 10, 100.0, null, null, false);
+        persistSet(inProgressExercise, 1, 10, 100.0, 120, null, true);
+        persistSet(completedExercise, 2, 10, 100.0, 180, null, false);
 
         TrainingMetricsProjection metrics = statsRepository.getTrainingMetrics(user.getId());
 
@@ -177,6 +180,7 @@ class StatsRepositoryTest extends AbstractIntegrationTest {
         assertThat(metrics.totalSets()).isEqualTo(1);
         assertThat(metrics.totalReps()).isEqualTo(10);
         assertThat(metrics.totalVolumeKg()).isEqualTo(1000.0);
+        assertThat(metrics.totalTrainingSeconds()).isEqualTo(60);
         assertThat(metrics.distinctExercises()).isEqualTo(1);
     }
 

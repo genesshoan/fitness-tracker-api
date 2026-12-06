@@ -2,6 +2,9 @@ package dev.genesshoan.fitnesstrackerapi.gamification.application.service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
+
+import jakarta.persistence.EntityManager;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,6 +13,7 @@ import dev.genesshoan.fitnesstrackerapi.base.AbstractIntegrationTest;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.UnlockedAchievementResult;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordMetric;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordHistoryRepository;
+import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.AchievementDefinitionRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.UserAchievementRepository;
 import dev.genesshoan.fitnesstrackerapi.testdata.TestEntityFactory;
@@ -19,6 +23,8 @@ import dev.genesshoan.fitnesstrackerapi.workout.domain.SessionExercise;
 import dev.genesshoan.fitnesstrackerapi.workout.domain.WorkoutSession;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -40,6 +46,12 @@ class AchievementEvaluationServiceIT extends AbstractIntegrationTest {
 
     @Autowired
     private PersonalRecordRepository personalRecordRepository;
+
+    @Autowired
+    private AchievementDefinitionRepository achievementDefinitionRepository;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Autowired
     private TestEntityFactory testEntityFactory;
@@ -80,6 +92,55 @@ class AchievementEvaluationServiceIT extends AbstractIntegrationTest {
                         user.getId(), org.springframework.data.domain.PageRequest.of(0, 50)))
                 .extracting(achievement -> achievement.getDefinition().getCode())
                 .contains("FIRST_WORKOUT", "PR_MAX_WEIGHT_PER_EXERCISE");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("Should continue existing training-time progress in set seconds and preserve earned badges")
+    void onSessionCompleted_shouldKeepTrainingTimeProgressCompatible(boolean alreadyUnlocked) {
+        User user = testEntityFactory.createAndPersistUser();
+        var exercise = testEntityFactory.createAndPersistExercise();
+        var definition =
+                achievementDefinitionRepository.findByCode("TRAINING_10H").orElseThrow();
+        Instant unlockedAt = alreadyUnlocked ? Instant.parse("2025-01-01T00:00:00Z") : null;
+        double storedProgress = alreadyUnlocked ? 36_000.0 : 7_200.0;
+        UUID achievementId = UUID.randomUUID();
+        userAchievementRepository.upsert(
+                achievementId,
+                user.getId(),
+                definition.getId(),
+                null,
+                storedProgress,
+                alreadyUnlocked,
+                unlockedAt,
+                null,
+                null);
+
+        WorkoutSession previous = testEntityFactory.createAndPersistCompletedWorkoutSession(user);
+        WorkoutSession latest = testEntityFactory.createAndPersistCompletedWorkoutSession(user);
+        SessionExercise previousExercise = testEntityFactory.createAndPersistSessionExercise(previous, exercise);
+        SessionExercise latestExercise = testEntityFactory.createAndPersistSessionExercise(latest, exercise);
+        testEntityFactory.createAndPersistSessionSet(SessionSetBuilder.aSessionSet(testEntityFactory.faker())
+                .forSessionExercise(previousExercise)
+                .withDurationSeconds(7_200)
+                .withCompleted(true));
+        testEntityFactory.createAndPersistSessionSet(SessionSetBuilder.aSessionSet(testEntityFactory.faker())
+                .forSessionExercise(latestExercise)
+                .withDurationSeconds(1_800)
+                .withCompleted(true));
+
+        assertThat(achievementEvaluationService.onSessionCompleted(user.getId(), latest.getId()))
+                .extracting(UnlockedAchievementResult::code)
+                .doesNotContain("TRAINING_10H");
+
+        var state = userAchievementRepository
+                .findByUserIdAndDefinitionAndExercise(user.getId(), definition.getId(), null)
+                .orElseThrow();
+        entityManager.refresh(state);
+        assertThat(state.getId()).isEqualTo(achievementId);
+        assertThat(state.getProgressValue()).isEqualTo(alreadyUnlocked ? 36_000.0 : 9_000.0);
+        assertThat(state.isUnlocked()).isEqualTo(alreadyUnlocked);
+        assertThat(state.getUnlockedAt()).isEqualTo(unlockedAt);
     }
 
     @Test
