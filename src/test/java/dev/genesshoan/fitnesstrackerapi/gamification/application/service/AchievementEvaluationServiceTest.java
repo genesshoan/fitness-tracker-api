@@ -14,6 +14,7 @@ import dev.genesshoan.fitnesstrackerapi.gamification.domain.ComparisonOperator;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.RuleType;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.UserAchievement;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.AchievementDefinitionRepository;
+import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordEvaluationLockRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.TrainingSetRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.UserAchievementRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.projection.TrainingSetProjection;
@@ -59,6 +60,9 @@ class AchievementEvaluationServiceTest {
 
     @Mock
     private AchievementStateLoader achievementStateLoader;
+
+    @Mock
+    private PersonalRecordEvaluationLockRepository recordEvaluationLockRepository;
 
     @InjectMocks
     private AchievementEvaluationService achievementEvaluationService;

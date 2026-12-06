@@ -17,6 +17,7 @@ import dev.genesshoan.fitnesstrackerapi.gamification.domain.ComparisonOperator;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.RuleType;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.UserAchievement;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.AchievementDefinitionRepository;
+import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordEvaluationLockRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.TrainingSetRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.UserAchievementRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.projection.TrainingSetProjection;
@@ -47,10 +48,17 @@ public class AchievementEvaluationService implements EvaluateAchievementsUseCase
     private final TrainingMetricMapper trainingMetricMapper;
     private final PersonalRecordEvaluator personalRecordEvaluator;
     private final AchievementStateLoader achievementStateLoader;
+    private final PersonalRecordEvaluationLockRepository recordEvaluationLockRepository;
+
+    @Override
+    public void lockForWorkoutMutation(UUID userId) {
+        recordEvaluationLockRepository.lockUserForRecordEvaluation(userId);
+    }
 
     @Override
     public List<UnlockedAchievementResult> onSessionCompleted(UUID userId, UUID sessionId) {
 
+        lockForWorkoutMutation(userId);
         List<UnlockedAchievementResult> unlocked = new ArrayList<>(evaluateThresholds(userId));
 
         unlocked.addAll(personalRecordEvaluator.evaluateSets(
@@ -68,6 +76,7 @@ public class AchievementEvaluationService implements EvaluateAchievementsUseCase
     @Override
     public List<UnlockedAchievementResult> onSetsCompleted(UUID userId, List<UUID> setIds) {
 
+        lockForWorkoutMutation(userId);
         List<TrainingSetProjection> sets = setIds.stream()
                 .map(setId -> trainingSetRepository.findCompletedSet(setId, userId))
                 .flatMap(Optional::stream)
