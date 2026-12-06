@@ -115,7 +115,9 @@ public class StatsRepository {
      * <p>Only completed sessions and completed sets are counted. The volume is
      * the sum of weight times repetitions, so a set without weight or without
      * repetitions contributes nothing to it, while it still counts as a set, a
-     * repetition of its own, or a distinct exercise.</p>
+     * repetition of its own, or a distinct exercise. Training time sums the
+     * durations recorded on completed sets, in the same units as stored
+     * threshold achievement progress.</p>
      *
      * @param userId owner of the sessions
      * @return the aggregated totals
@@ -141,13 +143,7 @@ public class StatsRepository {
                     (SELECT COUNT(*) FROM completed_sets) AS total_sets,
                     (SELECT COALESCE(SUM(reps), 0) FROM completed_sets) AS total_reps,
                     (SELECT COALESCE(SUM(weight_kg * reps), 0) FROM completed_sets) AS total_volume_kg,
-                    (SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (completed_at - started_at))), 0)
-                        FROM workout_sessions
-                        WHERE user_id = :userId
-                            AND status = :completedStatus
-                            AND completed_at IS NOT NULL
-                            AND started_at IS NOT NULL
-                            AND completed_at >= started_at) AS total_training_seconds,
+                    (SELECT COALESCE(SUM(duration_seconds), 0) FROM completed_sets) AS total_training_seconds,
                     (SELECT COALESCE(SUM(distance_km), 0) FROM completed_sets) AS total_distance_km,
                     (SELECT COUNT(DISTINCT exercise_id) FROM completed_sets) AS distinct_exercises
                 """;
