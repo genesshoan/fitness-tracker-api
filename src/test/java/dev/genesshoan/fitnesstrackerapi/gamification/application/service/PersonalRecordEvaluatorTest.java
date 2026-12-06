@@ -238,7 +238,7 @@ class PersonalRecordEvaluatorTest {
                 recordDefinition("PR_MAX_WEIGHT_PER_EXERCISE", AchievementScope.PER_EXERCISE);
 
         when(trainingSetRepository.hasCompletedSetsAfter(
-                        userId, exerciseId, earlierCompletion, List.of(earlierSetId, laterSetId)))
+                        userId, exerciseId, earlierCompletion, 0, List.of(earlierSetId, laterSetId)))
                 .thenReturn(true);
         when(trainingSetRepository.findCompletedSetsOfExercise(userId, exerciseId))
                 .thenReturn(List.of(earlierSet, alreadyEvaluatedSet, laterSet));
@@ -280,6 +280,32 @@ class PersonalRecordEvaluatorTest {
     }
 
     @Test
+    @DisplayName("Should evaluate tied completions in acceptance order even when the input is reversed")
+    void evaluateSets_ShouldOrderTiedCompletionsByAcceptance() {
+        UUID userId = UUID.randomUUID();
+        UUID exerciseId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        UUID firstId = UUID.randomUUID();
+        UUID secondId = UUID.randomUUID();
+        var first = new TrainingSetProjection(
+                firstId, exerciseId, sessionId, 10, 100.0, null, null, PERFORMED_AT, PERFORMED_AT, 10);
+        var second = new TrainingSetProjection(
+                secondId, exerciseId, sessionId, 10, 110.0, null, null, PERFORMED_AT, PERFORMED_AT, 11);
+
+        personalRecordEvaluator.evaluateSets(userId, List.of(second, first));
+
+        verify(trainingSetRepository)
+                .hasCompletedSetsAfter(userId, exerciseId, PERFORMED_AT, 10, List.of(secondId, firstId));
+        ArgumentCaptor<PersonalRecordHistory> history = ArgumentCaptor.forClass(PersonalRecordHistory.class);
+        verify(personalRecordHistoryRepository, org.mockito.Mockito.atLeastOnce())
+                .save(history.capture());
+        assertThat(history.getAllValues())
+                .filteredOn(row -> row.getMetric() == PersonalRecordMetric.MAX_WEIGHT)
+                .extracting(PersonalRecordHistory::getSetId)
+                .containsExactly(firstId, secondId);
+    }
+
+    @Test
     @DisplayName("Should move an existing achievement to the earlier chronological record")
     void evaluateSets_ShouldCorrectExistingAchievementAfterOutOfOrderCompletion() {
         UUID userId = UUID.randomUUID();
@@ -304,7 +330,8 @@ class PersonalRecordEvaluatorTest {
                 .unlockedAt(laterCompletion)
                 .build();
 
-        when(trainingSetRepository.hasCompletedSetsAfter(userId, exerciseId, earlierCompletion, List.of(earlierSetId)))
+        when(trainingSetRepository.hasCompletedSetsAfter(
+                        userId, exerciseId, earlierCompletion, 0, List.of(earlierSetId)))
                 .thenReturn(true);
         when(trainingSetRepository.findCompletedSetsOfExercise(userId, exerciseId))
                 .thenReturn(List.of(earlierSet, laterSet));

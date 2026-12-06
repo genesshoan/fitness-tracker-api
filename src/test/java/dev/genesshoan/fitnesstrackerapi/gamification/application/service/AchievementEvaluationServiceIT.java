@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import dev.genesshoan.fitnesstrackerapi.base.AbstractIntegrationTest;
 import dev.genesshoan.fitnesstrackerapi.gamification.application.port.in.result.UnlockedAchievementResult;
 import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordMetric;
+import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordHistoryRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordRepository;
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.UserAchievementRepository;
 import dev.genesshoan.fitnesstrackerapi.testdata.TestEntityFactory;
@@ -42,6 +43,9 @@ class AchievementEvaluationServiceIT extends AbstractIntegrationTest {
 
     @Autowired
     private TestEntityFactory testEntityFactory;
+
+    @Autowired
+    private PersonalRecordHistoryRepository historyRepository;
 
     @Test
     @DisplayName("Should unlock the milestone and the record achievements of a completed session")
@@ -160,6 +164,44 @@ class AchievementEvaluationServiceIT extends AbstractIntegrationTest {
         assertThat(record).isPresent();
         assertThat(record.get().getValue()).isEqualTo(120.0);
         assertThat(record.get().getAchievedAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("Should preserve tied completion history after an exercise refresh")
+    void refreshExerciseRecords_ShouldPreserveTiedCompletionHistory() {
+        var user = testEntityFactory.createAndPersistUser();
+        var exercise = testEntityFactory.createAndPersistExercise();
+        var session = testEntityFactory.createAndPersistWorkoutSession(user);
+        var sessionExercise = testEntityFactory.createAndPersistSessionExercise(session, exercise);
+        Instant completedAt = Instant.parse("2026-10-01T10:00:00Z");
+        var first =
+                testEntityFactory.createAndPersistSessionSet(SessionSetBuilder.aSessionSet(testEntityFactory.faker())
+                        .forSessionExercise(sessionExercise)
+                        .withSetNumber(2)
+                        .withReps(10)
+                        .withWeightKg(100.0)
+                        .withCompleted(true)
+                        .withCompletedAt(completedAt));
+        achievementEvaluationService.onSetCompleted(user.getId(), session.getId(), first.getId());
+        var second =
+                testEntityFactory.createAndPersistSessionSet(SessionSetBuilder.aSessionSet(testEntityFactory.faker())
+                        .forSessionExercise(sessionExercise)
+                        .withSetNumber(1)
+                        .withReps(10)
+                        .withWeightKg(110.0)
+                        .withCompleted(true)
+                        .withCompletedAt(completedAt));
+        achievementEvaluationService.onSetCompleted(user.getId(), session.getId(), second.getId());
+
+        assertThat(historyRepository.findByUserIdAndSessionId(user.getId(), session.getId()))
+                .filteredOn(row -> row.getMetric() == PersonalRecordMetric.MAX_WEIGHT)
+                .extracting(row -> row.getSetId())
+                .containsExactlyInAnyOrder(first.getId(), second.getId());
+        achievementEvaluationService.refreshExerciseRecords(user.getId(), exercise.getId());
+        assertThat(historyRepository.findByUserIdAndSessionId(user.getId(), session.getId()))
+                .filteredOn(row -> row.getMetric() == PersonalRecordMetric.MAX_WEIGHT)
+                .extracting(row -> row.getSetId())
+                .containsExactlyInAnyOrder(first.getId(), second.getId());
     }
 
     @Test
