@@ -53,10 +53,10 @@ public class SessionExercise extends BaseEntity {
     /**
      * The catalog exercise performed in this session exercise.
      *
-     * <p>Eager on purpose: the response maps the catalog exercise of every
-     * session exercise, and a native image cannot generate the Hibernate proxy
-     * that a lazy to-one needs. The session queries join this association, so
-     * the eager fetch does not add a query.
+     * <p>Eager on purpose: a GraalVM native image cannot generate the Hibernate
+     * proxy that a lazy to-one needs, and the session row is read before the
+     * association is touched. The queries that read the catalog exercise join
+     * it, so the eager fetch does not add a query there.
      */
     @ManyToOne(optional = false, fetch = FetchType.EAGER)
     @JoinColumn(name = "exercise_id")
