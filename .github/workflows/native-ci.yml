@@ -7,6 +7,10 @@ jobs:
   native:
     name: Native tests & smoke test
     runs-on: ubuntu-latest
+    env:
+      # The AOT processing resolves the configuration placeholders, the mail host
+      # included. The rest of them are resolved when the image runs.
+      MAIL_HOST: localhost
 
     services:
       postgres:
@@ -57,15 +61,12 @@ jobs:
           ./gradlew nativeTestCompile
           ./gradlew test --tests '*RepositoryTest'
           ./build/native/nativeTestCompile/fitness-tracker-api-tests
-        env:
-          MAIL_HOST: localhost
 
       - name: Compile native executable
         run: ./gradlew nativeCompile
 
       - name: Smoke test
         env:
-          MAIL_HOST: localhost
           SPRING_PROFILES_ACTIVE: test
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/test
           SPRING_DATASOURCE_USERNAME: test
