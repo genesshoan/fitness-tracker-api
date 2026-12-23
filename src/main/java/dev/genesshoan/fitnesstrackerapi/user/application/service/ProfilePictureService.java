@@ -1,10 +1,7 @@
 package dev.genesshoan.fitnesstrackerapi.user.application.service;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.UUID;
-import java.util.function.Supplier;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,10 +44,9 @@ public class ProfilePictureService {
             throw new ProfilePictureProcessingException("Failed to read uploaded profile picture", e);
         }
 
-        Supplier<InputStream> content = () -> new ByteArrayInputStream(original);
-        validator.validate(content, file.getSize()); // lanza InvalidProfilePictureException
+        validator.validate(original, file.getSize()); // lanza InvalidProfilePictureException
 
-        ProcessedImage processed = profilePictureProcessor.process(content.get());
+        ProcessedImage processed = profilePictureProcessor.process(original);
         String key = profilePictureKey(user);
         objectStorage.upload(key, processed.inputStream(), processed.size(), processed.contentType());
         user.setProfilePictureKey(key);

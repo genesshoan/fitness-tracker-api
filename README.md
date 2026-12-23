@@ -58,6 +58,15 @@ The domain enforces ownership, soft deletion, ordered positions, unique routine 
 
 Statistics use JDBC projections and SQL window functions for aggregate work. Personal-record candidates for multiple exercises are loaded in one batch query. When a workout is created from scratch, prior completed-set defaults for all requested exercises are loaded in one query, then reused in memory.
 
+### Image processing with libvips
+
+Profile picture uploads are validated and resized with the `vipsthumbnail` and `vipsheader`
+tools from libvips instead of the JDK imaging stack. The JDK stack depends on `java.awt`, whose
+native libraries a GraalVM native image would have to ship next to the executable and whose
+reachability is not part of the native image model. libvips runs as a separate process, so the
+same code path behaves identically on the JVM and inside a native image, and it decodes every
+format the API accepts, including WebP.
+
 ### Testing against realistic infrastructure
 
 The test suite includes unit tests for calculations and services, repository tests, web-layer tests, and PostgreSQL integration tests using Testcontainers. CI runs formatting checks and the full Gradle build on Java 21.
@@ -66,7 +75,8 @@ The test suite includes unit tests for calculations and services, repository tes
 
 ### Prerequisites
 
-- Java 21
+- Java 25
+- libvips (the `vipsthumbnail` and `vipsheader` tools)
 - Docker and Docker Compose
 - Git
 
@@ -88,6 +98,29 @@ The default development profile expects PostgreSQL at `localhost:5432`. Flyway a
 ```
 
 The API starts with the `dev` profile when `SPRING_PROFILES_ACTIVE=dev` is loaded from `.env`. Do not use the example JWT secret in a real deployment.
+
+### Run as a native image
+
+The API can also be compiled to a GraalVM native executable:
+
+```bash
+./gradlew nativeCompile
+./build/native/nativeCompile/fitness-tracker-api
+```
+
+`Dockerfile.native` builds the release image from it.
+
+### Build the container images
+
+```bash
+docker build -f Dockerfile -t fitness-tracker-api:jvm .
+docker build -f Dockerfile.native -t fitness-tracker-api:native .
+```
+
+Both images are lean on purpose. The JVM image ships a runtime built with `jlink` that only
+contains the modules the application uses, instead of a complete JDK. The native image needs no
+JVM at all: the executable only links against the C library and `zlib`, so the image carries the
+executable and libvips and nothing else. Both images run as a non-root user.
 
 ### Run checks
 
