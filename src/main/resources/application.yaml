@@ -39,6 +39,7 @@ spring:
       max-request-size: 6MB
 
 server:
+  port: ${PORT:8080}
   forward-headers-strategy: native
   tomcat:
     remoteip:
@@ -74,6 +75,12 @@ app:
   verification:
     email-verification-expiration: ${VERIFICATION_EMAIL_EXPIRATION}
     password-reset-expiration: ${PASSWORD_RESET_EXPIRATION}
+
+  image:
+    vips:
+      thumbnail-binary: ${VIPS_THUMBNAIL_BINARY:vipsthumbnail}
+      header-binary: ${VIPS_HEADER_BINARY:vipsheader}
+      timeout: ${VIPS_TIMEOUT:10s}
 
   file:
     upload:

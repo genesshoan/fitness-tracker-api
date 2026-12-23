@@ -1,31 +1,25 @@
 package dev.genesshoan.fitnesstrackerapi.user.application.service;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-
 import org.springframework.stereotype.Component;
 
-import dev.genesshoan.fitnesstrackerapi.user.application.exception.InvalidProfilePictureException;
+import dev.genesshoan.fitnesstrackerapi.common.error.exception.ImageProcessingException;
+import dev.genesshoan.fitnesstrackerapi.common.image.VipsCli;
 import dev.genesshoan.fitnesstrackerapi.user.application.exception.ProfilePictureProcessingException;
 import dev.genesshoan.fitnesstrackerapi.user.infrastructure.config.ProfilePictureProperties;
 import lombok.RequiredArgsConstructor;
-import net.coobird.thumbnailator.Thumbnails;
-import net.coobird.thumbnailator.geometry.Positions;
-import net.coobird.thumbnailator.tasks.UnsupportedFormatException;
 
 /**
  * Processes uploaded profile pictures by generating thumbnails.
  *
  * <p>This component takes an uploaded image and creates a resized thumbnail
- * using the Coobird Thumbnailator library, respecting the configured
- * output size and quality parameters.
+ * using libvips, respecting the configured output size and quality parameters.
  */
 @Component
 @RequiredArgsConstructor
 public class ProfilePictureProcessor {
 
     private final ProfilePictureProperties pictureProperties;
+    private final VipsCli vips;
 
     /**
      * Processes an uploaded image and generates a thumbnail.
@@ -33,25 +27,21 @@ public class ProfilePictureProcessor {
      * <p>Resizes the image to the configured output size while preserving
      * aspect ratio and quality settings.
      *
-     * @param content the input stream containing the original image data
+     * @param content the raw content of the uploaded image
      * @return a processed image ready for storage
      * @throws ProfilePictureProcessingException if image processing fails
      */
-    public ProcessedImage process(InputStream content) {
+    public ProcessedImage process(byte[] content) {
 
-        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Thumbnails.of(content)
-                    .size(pictureProperties.outputSize(), pictureProperties.outputSize())
-                    .crop(Positions.CENTER)
-                    .outputFormat(pictureProperties.outputFormat())
-                    .outputQuality(pictureProperties.outputQuality())
-                    .useExifOrientation(true)
-                    .toOutputStream(out);
+        try {
+            byte[] thumbnail = vips.createThumbnail(
+                    content,
+                    pictureProperties.outputSize(),
+                    pictureProperties.outputFormat(),
+                    pictureProperties.outputQuality());
 
-            return new ProcessedImage(out.toByteArray(), "image/" + pictureProperties.outputFormat());
-        } catch (UnsupportedFormatException e) {
-            throw new InvalidProfilePictureException("Unsupported image format", e);
-        } catch (IOException e) {
+            return new ProcessedImage(thumbnail, "image/" + pictureProperties.outputFormat());
+        } catch (ImageProcessingException e) {
             throw new ProfilePictureProcessingException("Could not process image", e);
         }
     }

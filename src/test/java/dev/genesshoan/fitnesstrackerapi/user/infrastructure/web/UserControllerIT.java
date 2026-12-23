@@ -1,11 +1,10 @@
 package dev.genesshoan.fitnesstrackerapi.user.infrastructure.web;
 
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Map;
-
-import javax.imageio.ImageIO;
 
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -162,11 +161,14 @@ class UserControllerIT extends AbstractIntegrationTest {
                 List.of(new SimpleGrantedAuthority("ROLE_" + target.getRole().name())));
     }
 
-    private byte[] validPng() throws Exception {
-        BufferedImage image = new BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB);
-        try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            ImageIO.write(image, "png", output);
-            return output.toByteArray();
+    private byte[] validPng() {
+        try (InputStream stream = getClass().getResourceAsStream("/profile-picture.png")) {
+            if (stream == null) {
+                throw new IllegalStateException("The profile picture fixture is missing");
+            }
+            return stream.readAllBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 }
