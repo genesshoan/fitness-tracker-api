@@ -123,6 +123,10 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/v3/api-docs")
                         .permitAll()
 
+                        // Health check used by the container orchestrator and the native smoke test
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**")
+                        .permitAll()
+
                         // User endpoints
                         .requestMatchers(HttpMethod.GET, "/api/v1/user/me")
                         .authenticated()
