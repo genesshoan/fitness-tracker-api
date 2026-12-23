@@ -1,5 +1,9 @@
 # Business Rules
 
+## Native Image Constraint
+
+The associations of the exercise muscle are eager. A GraalVM native image cannot generate the Hibernate proxy that a lazy to-one needs, and the identifier of that entity comes from its associations. The catalog reads the muscles of an exercise together with the exercise itself, so the eager fetch does not add a query.
+
 ## Exercise Catalog
 
 ### Soft Deletion

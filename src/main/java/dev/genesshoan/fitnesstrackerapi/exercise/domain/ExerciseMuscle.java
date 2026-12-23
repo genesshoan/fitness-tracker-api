@@ -53,20 +53,25 @@ public class ExerciseMuscle {
     private ImpactLevel impactLevel;
 
     /**
-     * The target muscle. Lazy-loaded; must be initialized within
-     * an active persistence context.
+     * The target muscle.
+     *
+     * <p>Eager on purpose: a GraalVM native image cannot generate the Hibernate
+     * proxy that a lazy to-one needs, and the identifier of this entity comes
+     * from this association.
      */
     @MapsId("muscleId")
-    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @ManyToOne(optional = false, fetch = FetchType.EAGER)
     @JoinColumn(name = "muscle_id", nullable = false)
     private Muscle muscle;
 
     /**
-     * The exercise. Lazy-loaded; must be initialized within
-     * an active persistence context.
+     * The exercise.
+     *
+     * <p>Eager for the same reason as the muscle: a native image cannot
+     * generate the Hibernate proxy that a lazy to-one needs.
      */
     @MapsId("exerciseId")
-    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @ManyToOne(optional = false, fetch = FetchType.EAGER)
     @JoinColumn(name = "exercise_id", nullable = false)
     private Exercise exercise;
 }
