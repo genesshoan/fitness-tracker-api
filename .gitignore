@@ -48,6 +48,9 @@ mise.toml
 ### Kulala ###
 ./http/.env
 
+### Native image tests ###
+test-results-native/
+
 ### Local agent tooling ###
 .atl/
 .codegraph/
