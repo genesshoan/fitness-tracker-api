@@ -8,6 +8,10 @@ All operations validate ownership via `findAndValidateRoutine`:
 - `findByIdAndActiveTrue` enforces the active filter
 - `findByIdAndUserIdAndActiveTrue` ensures the user owns the routine
 
+## Native Image Constraint
+
+The to-one associations of the routine exercise are eager. A GraalVM native image cannot generate the Hibernate proxy that a lazy association needs, so a lazy to-one fails as soon as the row that holds the foreign key is read. The routine detail joins the catalog exercise of every assignment, so the eager fetch does not add a query there.
+
 ## Uniqueness Constraint
 
 Routine names must be unique per user, including inactive routines. The system checks active routines through the `existsByNameAndUserIdAndActiveTrue` method, while the database constraint on `(name, user_id)` enforces uniqueness for all routines. If a user attempts to create or update a routine with a name that already exists, a `ResourceAlreadyExistsException` or database constraint violation can occur.

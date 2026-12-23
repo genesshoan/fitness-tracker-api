@@ -68,10 +68,15 @@ public interface RoutineRepository extends JpaRepository<Routine, UUID> {
     /**
      * Retrieve an active routine by ID and user with exercises eagerly loaded.
      *
+     * <p>The catalog exercise of every assignment is part of the graph on
+     * purpose. An entity graph is a fetch graph, so the associations left out
+     * of it are read lazily, and a GraalVM native image cannot generate the
+     * Hibernate proxy that a lazy to-one needs.
+     *
      * @param routineId the routine identifier
      * @param userId    the user identifier
      * @return the routine if found, active, and owned by the user
      */
-    @EntityGraph(attributePaths = "exercises")
+    @EntityGraph(attributePaths = {"exercises", "exercises.exercise"})
     Optional<Routine> findByIdAndUserIdAndActiveTrue(UUID routineId, UUID userId);
 }
