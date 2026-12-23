@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 import dev.genesshoan.fitnesstrackerapi.common.error.exception.ImageProcessingException;
+import dev.genesshoan.fitnesstrackerapi.common.error.exception.ImageToolException;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -96,12 +97,16 @@ public class VipsCli {
     }
 
     private Path createWorkDirectory(byte[] content) {
+        Path workDirectory = null;
         try {
-            Path workDirectory = Files.createTempDirectory("image-processing-");
+            workDirectory = Files.createTempDirectory("image-processing-");
             Files.write(inputFile(workDirectory), content);
             return workDirectory;
         } catch (IOException e) {
-            throw new ImageProcessingException("The image could not be written to disk", e);
+            if (workDirectory != null) {
+                deleteRecursively(workDirectory);
+            }
+            throw new ImageToolException("The image could not be written to disk", e);
         }
     }
 
@@ -126,11 +131,25 @@ public class VipsCli {
                 }
             });
 
-            if (!process.waitFor(properties.timeout().toMillis(), TimeUnit.MILLISECONDS)) {
+            long timeoutMillis = properties.timeout().toMillis();
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+
+            if (!process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly();
-                throw new ImageProcessingException("The image tool timed out after " + properties.timeout());
+                throw new ImageToolException("The image tool timed out after " + properties.timeout());
             }
-            drain.join();
+
+            // The reader has to finish within the same deadline: a process that
+            // exits while a child keeps the pipe open would leave the reader
+            // waiting for that child instead of for the tool.
+            long remainingMillis = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+            if (remainingMillis > 0) {
+                drain.join(remainingMillis);
+            }
+            if (drain.isAlive()) {
+                process.destroyForcibly();
+                throw new ImageToolException("The image tool timed out after " + properties.timeout());
+            }
 
             String text = output.get();
             if (process.exitValue() != 0) {
@@ -138,10 +157,13 @@ public class VipsCli {
             }
             return text;
         } catch (IOException e) {
-            throw new ImageProcessingException("The image tool could not be executed", e);
+            throw new ImageToolException("The image tool could not be executed", e);
         } catch (InterruptedException e) {
+            if (process != null) {
+                process.destroyForcibly();
+            }
             Thread.currentThread().interrupt();
-            throw new ImageProcessingException("The image tool was interrupted", e);
+            throw new ImageToolException("The image tool was interrupted", e);
         }
     }
 
