@@ -72,11 +72,7 @@ public class SessionSetRepositoryTest extends AbstractPostgresTest {
         assertThat(result.get().getSessionExercise().getId()).isEqualTo(sessionExercise.getId());
         assertThat(result.get().getSessionExercise().getWorkoutSession().getId())
                 .isEqualTo(session.getId());
-        assertThat(result.get()
-                        .getSessionExercise()
-                        .getWorkoutSession()
-                        .getUser()
-                        .getId())
+        assertThat(result.get().getSessionExercise().getWorkoutSession().getUserId())
                 .isEqualTo(user.getId());
 
         assertThat(result.get().getSessionExercise().getExercise().getId()).isEqualTo(exercise.getId());

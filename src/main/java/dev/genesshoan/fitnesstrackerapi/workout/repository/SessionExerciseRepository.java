@@ -23,7 +23,7 @@ public interface SessionExerciseRepository extends JpaRepository<SessionExercise
         JOIN FETCH se.workoutSession ws
         WHERE se.id = :id
             AND ws.id = :workoutSessionId
-            AND ws.user.id = :userId
+            AND ws.userId = :userId
         """)
     Optional<SessionExercise> findForUpdateWithWorkoutSession(
             @Param("id") UUID id, @Param("workoutSessionId") UUID workoutSessionId, @Param("userId") UUID userId);
@@ -36,7 +36,7 @@ public interface SessionExerciseRepository extends JpaRepository<SessionExercise
         JOIN FETCH se.sets
         WHERE se.id = :id
             AND ws.id = :workoutSessionId
-            AND ws.user.id = :userId
+            AND ws.userId = :userId
         """)
     Optional<SessionExercise> findForUpdateWithWorkoutSessionAndSets(
             @Param("id") UUID id, @Param("workoutSessionId") UUID workoutSessionId, @Param("userId") UUID userId);
@@ -50,7 +50,7 @@ public interface SessionExerciseRepository extends JpaRepository<SessionExercise
         JOIN FETCH se.sets
         WHERE se.id = :id
             AND ws.id = :workoutSessionId
-            AND ws.user.id = :userId
+            AND ws.userId = :userId
         """)
     Optional<SessionExercise> findForUpdateWithWorkoutSessionAndExerciseAndSets(
             @Param("id") UUID id, @Param("workoutSessionId") UUID workoutSessionId, @Param("userId") UUID userId);

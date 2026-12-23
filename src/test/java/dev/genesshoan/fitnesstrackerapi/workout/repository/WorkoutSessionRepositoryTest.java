@@ -7,7 +7,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
 import dev.genesshoan.fitnesstrackerapi.base.AbstractPostgresTest;
+import dev.genesshoan.fitnesstrackerapi.common.domain.SessionStatus;
 import dev.genesshoan.fitnesstrackerapi.exercise.domain.Exercise;
+import dev.genesshoan.fitnesstrackerapi.routine.domain.Routine;
 import dev.genesshoan.fitnesstrackerapi.testdata.TestEntityFactory;
 import dev.genesshoan.fitnesstrackerapi.testdata.builder.SessionExerciseBuilder;
 import dev.genesshoan.fitnesstrackerapi.testdata.builder.SessionSetBuilder;
@@ -80,6 +82,45 @@ public class WorkoutSessionRepositoryTest extends AbstractPostgresTest {
 
         assertThat(page.getContent()).hasSizeLessThanOrEqualTo(2);
         assertThat(page.getTotalElements()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("Should project the session list items with the routine and the exercise count")
+    void findAllByUserId_ShouldProjectTheListItems() {
+        User user = testEntityFactory.createAndPersistUser();
+        Routine routine = testEntityFactory.createAndPersistRoutine(user, "Push Day");
+        WorkoutSession sessionWithRoutine = testEntityFactory.createAndPersistWorkoutSession(user, routine);
+        testEntityFactory.createAndPersistWorkoutSessionWithExercises(user, 2);
+
+        var page = workoutSessionRepository.findAllByUserId(user.getId(), PageRequest.of(0, 10));
+
+        assertThat(page.getContent())
+                .filteredOn(item -> item.id().equals(sessionWithRoutine.getId()))
+                .singleElement()
+                .satisfies(item -> {
+                    assertThat(item.routineId()).isEqualTo(routine.getId());
+                    assertThat(item.routineName()).isEqualTo("Push Day");
+                    assertThat(item.exerciseCount()).isZero();
+                    assertThat(item.status()).isEqualTo(SessionStatus.IN_PROGRESS);
+                });
+
+        assertThat(page.getContent())
+                .filteredOn(item -> item.exerciseCount() == 2)
+                .hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Should leave the routine of a session without routine empty")
+    void findAllByUserId_ShouldProjectNoRoutineForASessionWithoutRoutine() {
+        User user = testEntityFactory.createAndPersistUser();
+        testEntityFactory.createAndPersistWorkoutSession(user);
+
+        var page = workoutSessionRepository.findAllByUserId(user.getId(), PageRequest.of(0, 10));
+
+        assertThat(page.getContent()).singleElement().satisfies(item -> {
+            assertThat(item.routineId()).isNull();
+            assertThat(item.routineName()).isNull();
+        });
     }
 
     @Test
