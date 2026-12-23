@@ -1,3 +1,10 @@
+management:
+  health:
+    # The test environment has no SMTP server, so the mail indicator would
+    # report the whole application as down.
+    mail:
+      enabled: false
+
 spring:
   jpa:
     hibernate:
