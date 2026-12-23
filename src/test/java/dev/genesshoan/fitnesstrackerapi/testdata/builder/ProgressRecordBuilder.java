@@ -61,7 +61,7 @@ public class ProgressRecordBuilder {
                 .recordedAt(recordedAt)
                 .weightKg(weightKg)
                 .bodyFatPercentage(bodyFatPercentage)
-                .user(user)
+                .userId(user.getId())
                 .build();
     }
 }

@@ -15,7 +15,6 @@ import dev.genesshoan.fitnesstrackerapi.common.error.exception.ResourceNotFoundE
 import dev.genesshoan.fitnesstrackerapi.progressrecord.dto.ProgressRecordRequest;
 import dev.genesshoan.fitnesstrackerapi.progressrecord.dto.ProgressRecordResponse;
 import dev.genesshoan.fitnesstrackerapi.progressrecord.mapper.ProgressRecordMapper;
-import dev.genesshoan.fitnesstrackerapi.user.infrastructure.persistence.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -41,7 +40,6 @@ public class ProgressRecordService {
 
     private final ProgressRecordRepository progressRecordRepository;
     private final ProgressRecordMapper progressRecordMapper;
-    private final UserRepository userRepository;
 
     /**
      * Retrieves progress records for a user within a specified date range.
@@ -81,6 +79,9 @@ public class ProgressRecordService {
      * @param request the progress record data (date, weight, optional body fat percentage)
      * @return a {@link ProgressRecordResponse} representing the created record
      * @throws ResourceAlreadyExistsException if a progress record already exists for the user on the given date
+     *
+     * <p>The owner is loaded instead of referenced lazily: a reference creates a
+     * Hibernate proxy, and a GraalVM native image cannot generate one.
      */
     @Transactional
     public ProgressRecordResponse createProgressRecord(UUID userId, ProgressRecordRequest request) {
@@ -88,7 +89,7 @@ public class ProgressRecordService {
         log.debug("Creating progress record for user {} on {}", userId, request.recordedAt());
 
         ProgressRecord progressRecord = progressRecordMapper.toEntity(request);
-        progressRecord.setUser(userRepository.getReferenceById(userId));
+        progressRecord.setUserId(userId);
 
         try {
             progressRecordRepository.save(progressRecord);

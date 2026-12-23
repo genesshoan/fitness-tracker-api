@@ -1,17 +1,14 @@
 package dev.genesshoan.fitnesstrackerapi.progressrecord;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 import dev.genesshoan.fitnesstrackerapi.common.domain.BaseEntity;
-import dev.genesshoan.fitnesstrackerapi.user.domain.User;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -57,9 +54,12 @@ public class ProgressRecord extends BaseEntity {
 
     /**
      * The user who owns this progress record.
-     * Lazy-loaded; must be initialized within an active persistence context.
+     *
+     * <p>Stored as the plain identifier of the owner, the same way the routine
+     * stores its owner. The progress records never read the user, so an
+     * association would load a row that no response uses, and a GraalVM native
+     * image cannot generate the Hibernate proxy that a lazy to-one needs.
      */
-    @ManyToOne(optional = false, fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
-    private User user;
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
 }
