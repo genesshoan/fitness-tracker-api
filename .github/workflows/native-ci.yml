@@ -46,8 +46,17 @@ jobs:
       - name: Grant execute permission to gradlew
         run: chmod +x gradlew
 
-      - name: Run tests on the native binary
-        run: ./gradlew nativeTest
+      - name: Run the repository tests inside the native image
+        run: |
+          # The unit tests mock classes, and Mockito has to define them at
+          # runtime, which a native image cannot do, so they stay on the JVM.
+          # The repository tests are the ones that exercise Hibernate against a
+          # real database inside the image, and they are the ones that catch the
+          # proxy problems. The native binary runs the tests listed in the ids
+          # file, so that file is written by a filtered run first.
+          ./gradlew nativeTestCompile
+          ./gradlew test --tests '*RepositoryTest'
+          ./build/native/nativeTestCompile/fitness-tracker-api-tests
         env:
           MAIL_HOST: localhost
 
