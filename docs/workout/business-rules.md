@@ -26,6 +26,10 @@
 - Synthesized values reuse the user's last completed set for that exercise when available; otherwise category defaults are used.
 - The last-set defaults for all exercises in a scratch-session request are loaded with one batch repository query, not one query per exercise.
 - Session response mapping calculates achievements in one batch for all completed sets in the session. Individual set responses calculate achievements only when the set is completed.
+- The session list is built by a constructor expression: the query returns list items directly, so no session entity is loaded and no lazy association is resolved.
+- The list item carries the routine id and name instead of a nested routine object, because a nested object would resolve the lazy routine of every listed session.
+- The session detail response fetches the catalog exercise of every session exercise with the session, instead of resolving it lazily once per exercise.
+- The to-one associations of the session, the session exercise, and the set are eager, and the owner of a new session is loaded instead of referenced lazily. A GraalVM native image cannot generate the Hibernate proxy that a lazy association needs, so a lazy to-one fails as soon as the row that holds the foreign key is read.
 
 ## Validation and Ownership
 

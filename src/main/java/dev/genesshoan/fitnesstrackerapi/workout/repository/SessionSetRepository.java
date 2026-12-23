@@ -27,7 +27,7 @@ public interface SessionSetRepository extends JpaRepository<SessionSet, UUID> {
         WHERE ss.id = :sessionSetId
             AND se.id = :sessionExerciseId
             AND ws.id = :workoutSessionId
-            AND ws.user.id = :userId
+            AND ws.userId = :userId
         """)
     Optional<SessionSet> findForUpdateWithSessionExerciseAndWorkoutSessionAndExercise(
             @Param("sessionSetId") UUID sessionSetId,

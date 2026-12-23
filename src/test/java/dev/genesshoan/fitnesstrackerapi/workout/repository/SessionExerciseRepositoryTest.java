@@ -49,7 +49,7 @@ public class SessionExerciseRepositoryTest extends AbstractPostgresTest {
 
         assertThat(result).isPresent();
         assertThat(result.get().getWorkoutSession().getId()).isEqualTo(session.getId());
-        assertThat(result.get().getWorkoutSession().getUser().getId()).isEqualTo(user.getId());
+        assertThat(result.get().getWorkoutSession().getUserId()).isEqualTo(user.getId());
         assertThat(result.get().getExercise().getId()).isEqualTo(exercise.getId());
         assertThat(result.get().getSets()).isNotEmpty();
     }
@@ -97,7 +97,7 @@ public class SessionExerciseRepositoryTest extends AbstractPostgresTest {
 
         assertThat(result).isPresent();
         assertThat(result.get().getWorkoutSession().getId()).isEqualTo(session.getId());
-        assertThat(result.get().getWorkoutSession().getUser().getId()).isEqualTo(user.getId());
+        assertThat(result.get().getWorkoutSession().getUserId()).isEqualTo(user.getId());
         // Verify that sets were fetched (JOIN FETCH se.sets)
         assertThat(result.get().getSets()).isNotEmpty();
     }
@@ -144,7 +144,7 @@ public class SessionExerciseRepositoryTest extends AbstractPostgresTest {
 
         assertThat(result).isPresent();
         assertThat(result.get().getWorkoutSession().getId()).isEqualTo(session.getId());
-        assertThat(result.get().getWorkoutSession().getUser().getId()).isEqualTo(user.getId());
+        assertThat(result.get().getWorkoutSession().getUserId()).isEqualTo(user.getId());
     }
 
     @Test

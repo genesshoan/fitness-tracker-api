@@ -28,7 +28,6 @@ import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.
 import dev.genesshoan.fitnesstrackerapi.routine.RoutineRepository;
 import dev.genesshoan.fitnesstrackerapi.routine.domain.Routine;
 import dev.genesshoan.fitnesstrackerapi.routine.domain.RoutineExercise;
-import dev.genesshoan.fitnesstrackerapi.routine.dto.RoutineListItem;
 import dev.genesshoan.fitnesstrackerapi.testdata.builder.ExerciseBuilder;
 import dev.genesshoan.fitnesstrackerapi.testdata.builder.RoutineBuilder;
 import dev.genesshoan.fitnesstrackerapi.testdata.builder.RoutineExerciseBuilder;
@@ -1469,27 +1468,17 @@ class WorkoutSessionServiceTest {
     void should_returnPageOfWorkoutSessionListItems_when_gettingAllWorkoutSessions() {
         UUID userId = UUID.randomUUID();
         Pageable pageable = PageRequest.of(0, 2);
-        WorkoutSession first = WorkoutSessionBuilder.aWorkoutSession(FAKER)
-                .withId(UUID.randomUUID())
-                .forUser(UserBuilder.aUser(FAKER).build())
-                .build();
-        WorkoutSession second = WorkoutSessionBuilder.aWorkoutSession(FAKER)
-                .withId(UUID.randomUUID())
-                .forUser(UserBuilder.aUser(FAKER).build())
-                .build();
-        Page<WorkoutSession> page = new PageImpl<>(List.of(first, second), pageable, 2);
-        WorkoutSessionListItem firstDto = new WorkoutSessionListItem(
-                first.getId(), SessionStatus.IN_PROGRESS, null, null, 0, (RoutineListItem) null);
-        WorkoutSessionListItem secondDto = new WorkoutSessionListItem(
-                second.getId(), SessionStatus.COMPLETED, null, null, 0, (RoutineListItem) null);
+        WorkoutSessionListItem first =
+                new WorkoutSessionListItem(UUID.randomUUID(), SessionStatus.IN_PROGRESS, null, null, 0, null, null);
+        WorkoutSessionListItem second =
+                new WorkoutSessionListItem(UUID.randomUUID(), SessionStatus.COMPLETED, null, null, 0, null, null);
+        Page<WorkoutSessionListItem> page = new PageImpl<>(List.of(first, second), pageable, 2);
 
         when(workoutSessionRepository.findAllByUserId(userId, pageable)).thenReturn(page);
-        when(workoutSessionMapper.toWorkoutSessionListItem(first)).thenReturn(firstDto);
-        when(workoutSessionMapper.toWorkoutSessionListItem(second)).thenReturn(secondDto);
 
         Page<WorkoutSessionListItem> result = workoutSessionService.getAllWorkoutSessions(userId, pageable);
 
-        assertThat(result.getContent()).containsExactly(firstDto, secondDto);
+        assertThat(result.getContent()).containsExactly(first, second);
         assertThat(result.getTotalElements()).isEqualTo(2);
     }
 
@@ -1607,7 +1596,6 @@ class WorkoutSessionServiceTest {
 
         when(routineRepository.findByIdAndUserIdAndActiveTrue(routineId, userId))
                 .thenReturn(Optional.of(routine));
-        when(userRepository.getReferenceById(userId)).thenReturn(userReference);
         when(workoutSessionRepository.save(any(WorkoutSession.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(workoutSessionMapper.toWorkoutSessionResponse(any(WorkoutSession.class), anyList(), anyMap()))
@@ -1620,7 +1608,7 @@ class WorkoutSessionServiceTest {
         WorkoutSession savedSession = savedSessionCaptor.getValue();
 
         assertThat(result).isEqualTo(response);
-        assertThat(savedSession.getUser()).isEqualTo(userReference);
+        assertThat(savedSession.getUserId()).isEqualTo(userId);
         assertThat(savedSession.getRoutine()).isEqualTo(routine);
         assertThat(savedSession.getExercises()).hasSize(2);
         assertThat(savedSession.getExercises())
@@ -1757,7 +1745,6 @@ class WorkoutSessionServiceTest {
 
         when(exerciseQueryUseCase.findByIds(eq(List.of(firstExerciseId, secondExerciseId))))
                 .thenReturn(Map.of(firstExerciseId, firstExercise, secondExerciseId, secondExercise));
-        when(userRepository.getReferenceById(userId)).thenReturn(userReference);
         when(workoutSessionRepository.save(any(WorkoutSession.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(workoutSessionMapper.toWorkoutSessionResponse(any(WorkoutSession.class), anyList(), anyMap()))
@@ -1773,7 +1760,7 @@ class WorkoutSessionServiceTest {
         assertThat(savedSession.getStatus()).isEqualTo(SessionStatus.IN_PROGRESS);
         assertThat(savedSession.getNotes()).isEqualTo("session notes");
         assertThat(savedSession.getCompletedAt()).isNull();
-        assertThat(savedSession.getUser()).isEqualTo(userReference);
+        assertThat(savedSession.getUserId()).isEqualTo(userId);
         assertThat(savedSession.getExercises()).hasSize(2);
         assertThat(savedSession.getExercises())
                 .extracting(SessionExercise::getPosition)
@@ -1832,7 +1819,6 @@ class WorkoutSessionServiceTest {
         when(exerciseQueryUseCase.findByIds(eq(List.of(exerciseId)))).thenReturn(Map.of(exerciseId, exercise));
         when(sessionSetRepository.findLastSetsByExerciseIdAndUserId(Set.of(exerciseId), userId))
                 .thenReturn(List.of(lastSet));
-        when(userRepository.getReferenceById(userId)).thenReturn(userReference);
         when(workoutSessionRepository.save(any(WorkoutSession.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(workoutSessionMapper.toWorkoutSessionResponse(any(WorkoutSession.class), anyList(), anyMap()))
@@ -1880,7 +1866,6 @@ class WorkoutSessionServiceTest {
                 .thenReturn(List.of());
         when(exerciseMetricsMapper.toDefaultSessionSetRequest(Category.STRENGTH.defaultMetrics()))
                 .thenReturn(new SessionSetRequest(1, 8, 5.0, null, null, false));
-        when(userRepository.getReferenceById(userId)).thenReturn(userReference);
         when(workoutSessionRepository.save(any(WorkoutSession.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(workoutSessionMapper.toWorkoutSessionResponse(any(WorkoutSession.class), anyList(), anyMap()))
@@ -1927,8 +1912,6 @@ class WorkoutSessionServiceTest {
                 SessionStatus.IN_PROGRESS, Instant.parse("2025-01-01T10:00:00Z"), null, "session notes", null);
         WorkoutSessionResponse response = new WorkoutSessionResponse(
                 UUID.randomUUID(), SessionStatus.IN_PROGRESS, null, null, "session notes", List.of(), List.of());
-
-        when(userRepository.getReferenceById(userId)).thenReturn(userReference);
         when(workoutSessionRepository.save(any(WorkoutSession.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(workoutSessionMapper.toWorkoutSessionResponse(any(WorkoutSession.class), anyList(), anyMap()))
@@ -1971,7 +1954,6 @@ class WorkoutSessionServiceTest {
         when(exerciseQueryUseCase.findByIds(eq(List.of(exerciseId)))).thenReturn(Map.of(exerciseId, exercise));
         when(sessionSetRepository.findLastSetsByExerciseIdAndUserId(Set.of(exerciseId), userId))
                 .thenReturn(List.of(lastSet));
-        when(userRepository.getReferenceById(userId)).thenReturn(userReference);
         when(workoutSessionRepository.save(any(WorkoutSession.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(workoutSessionMapper.toWorkoutSessionResponse(any(WorkoutSession.class), anyList(), anyMap()))

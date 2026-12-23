@@ -91,7 +91,7 @@ public class WorkoutSessionBuilder {
                 .startedAt(startedAt)
                 .completedAt(completedAt)
                 .notes(notes)
-                .user(user)
+                .userId(user.getId())
                 .routine(routine)
                 .exercises(exercises)
                 .build();

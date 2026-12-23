@@ -50,7 +50,15 @@ public class SessionExercise extends BaseEntity {
     @JoinColumn(name = "session_id")
     private WorkoutSession workoutSession;
 
-    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    /**
+     * The catalog exercise performed in this session exercise.
+     *
+     * <p>Eager on purpose: the response maps the catalog exercise of every
+     * session exercise, and a native image cannot generate the Hibernate proxy
+     * that a lazy to-one needs. The session queries join this association, so
+     * the eager fetch does not add a query.
+     */
+    @ManyToOne(optional = false, fetch = FetchType.EAGER)
     @JoinColumn(name = "exercise_id")
     private Exercise exercise;
 

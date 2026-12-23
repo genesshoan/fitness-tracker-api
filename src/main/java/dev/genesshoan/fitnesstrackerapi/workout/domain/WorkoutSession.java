@@ -21,7 +21,6 @@ import jakarta.persistence.Table;
 import dev.genesshoan.fitnesstrackerapi.common.domain.BaseEntity;
 import dev.genesshoan.fitnesstrackerapi.common.domain.SessionStatus;
 import dev.genesshoan.fitnesstrackerapi.routine.domain.Routine;
-import dev.genesshoan.fitnesstrackerapi.user.domain.User;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -54,11 +53,27 @@ public class WorkoutSession extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String notes;
 
-    @ManyToOne(optional = false, fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
-    private User user;
+    /**
+     * The owner of the session.
+     *
+     * <p>Stored as the plain identifier of the owner, the same way the routine
+     * and the progress record store theirs. The session never reads the user
+     * entity, so an association would load a row that no response uses, and a
+     * GraalVM native image cannot generate the Hibernate proxy that a lazy
+     * to-one needs.
+     */
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    /**
+     * The routine the session was created from, null for a session created from
+     * scratch.
+     *
+     * <p>Eager for the same reason as the user: the session queries do not join
+     * this association, and a native image cannot create the proxy that a lazy
+     * to-one requires.
+     */
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "routine_id")
     private Routine routine;
 

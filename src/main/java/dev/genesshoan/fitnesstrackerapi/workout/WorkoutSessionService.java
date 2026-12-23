@@ -33,7 +33,6 @@ import dev.genesshoan.fitnesstrackerapi.gamification.domain.PersonalRecordHistor
 import dev.genesshoan.fitnesstrackerapi.gamification.infrastructure.persistence.PersonalRecordHistoryRepository;
 import dev.genesshoan.fitnesstrackerapi.routine.RoutineRepository;
 import dev.genesshoan.fitnesstrackerapi.routine.domain.Routine;
-import dev.genesshoan.fitnesstrackerapi.user.infrastructure.persistence.UserRepository;
 import dev.genesshoan.fitnesstrackerapi.workout.domain.SessionExercise;
 import dev.genesshoan.fitnesstrackerapi.workout.domain.SessionSet;
 import dev.genesshoan.fitnesstrackerapi.workout.domain.WorkoutSession;
@@ -76,7 +75,6 @@ public class WorkoutSessionService {
     private final SessionExerciseRepository sessionExerciseRepository;
     private final SessionSetRepository sessionSetRepository;
     private final RoutineRepository routineRepository;
-    private final UserRepository userRepository;
     private final ExerciseQueryUseCase exerciseQueryUseCase;
     private final EvaluateAchievementsUseCase evaluateAchievementsUseCase;
 
@@ -86,14 +84,17 @@ public class WorkoutSessionService {
     private final ExerciseMetricsMapper exerciseMetricsMapper;
     private final PersonalRecordHistoryRepository personalRecordHistoryRepository;
 
-    /** Lists the user's sessions using repository pagination. */
+    /**
+     * Lists the user's sessions using repository pagination.
+     *
+     * <p>The repository builds the list items with a constructor expression, so
+     * no entity is loaded and no lazy association is resolved.
+     */
     public Page<WorkoutSessionListItem> getAllWorkoutSessions(UUID userId, Pageable pageable) {
 
         log.info("Getting workouts sessions from user: {} with pageable: {}", userId, pageable);
 
-        return workoutSessionRepository
-                .findAllByUserId(userId, pageable)
-                .map(workoutSessionMapper::toWorkoutSessionListItem);
+        return workoutSessionRepository.findAllByUserId(userId, pageable);
     }
 
     /** Loads one user-owned session with exercises and sets. */
@@ -113,6 +114,9 @@ public class WorkoutSessionService {
      * Creates an in-progress session from an active routine.
      *
      * <p>Routine exercise positions, metrics, and default set counts are copied.
+     *
+     * <p>The owner is loaded instead of referenced lazily: a reference creates a
+     * Hibernate proxy, and a GraalVM native image cannot generate one.
      */
     @Transactional
     public WorkoutSessionResponse createWorkoutSessionFromRoutine(UUID routineId, UUID userId) {
@@ -121,7 +125,7 @@ public class WorkoutSessionService {
                 routineRepository.findByIdAndUserIdAndActiveTrue(routineId, userId), "Routine", routineId);
 
         WorkoutSession session = WorkoutSession.builder()
-                .user(userRepository.getReferenceById(userId))
+                .userId(userId)
                 .routine(routine)
                 .startedAt(Instant.now())
                 .build();
@@ -182,7 +186,7 @@ public class WorkoutSessionService {
                 .notes(dto.notes())
                 .startedAt(dto.startedAt())
                 .completedAt(dto.completedAt())
-                .user(userRepository.getReferenceById(userId))
+                .userId(userId)
                 .build();
 
         Map<UUID, LastSetProjection> defaultsByExercise = getDefaultsByExercise(dto.exercises(), userId);
@@ -713,9 +717,7 @@ public class WorkoutSessionService {
         Map<UUID, List<UnlockedAchievement>> achievementsBySetId =
                 toUnlockedAchievementsBySetId(sessionSetAchievements);
         Map<UUID, List<PersonalRecordResponse>> personalRecordsBySetId =
-                personalRecordHistoryRepository
-                        .findByUserIdAndSessionId(session.getUser().getId(), session.getId())
-                        .stream()
+                personalRecordHistoryRepository.findByUserIdAndSessionId(session.getUserId(), session.getId()).stream()
                         .filter(record -> record.getSetId() != null)
                         .collect(Collectors.groupingBy(
                                 PersonalRecordHistory::getSetId,
@@ -735,12 +737,7 @@ public class WorkoutSessionService {
 
         List<PersonalRecordResponse> personalRecords = personalRecordHistoryRepository
                 .findByUserIdAndSetId(
-                        sessionSet
-                                .getSessionExercise()
-                                .getWorkoutSession()
-                                .getUser()
-                                .getId(),
-                        sessionSet.getId())
+                        sessionSet.getSessionExercise().getWorkoutSession().getUserId(), sessionSet.getId())
                 .stream()
                 .map(this::toPersonalRecordResponse)
                 .toList();

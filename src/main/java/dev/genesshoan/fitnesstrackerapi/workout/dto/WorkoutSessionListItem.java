@@ -4,7 +4,6 @@ import java.time.Instant;
 import java.util.UUID;
 
 import dev.genesshoan.fitnesstrackerapi.common.domain.SessionStatus;
-import dev.genesshoan.fitnesstrackerapi.routine.dto.RoutineListItem;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 @Schema(description = "Workout session list item")
@@ -23,5 +22,8 @@ public record WorkoutSessionListItem(
         @Schema(description = "Number of exercises in the workout session")
         int exerciseCount,
 
-        @Schema(description = "Routine used for the workout session")
-        RoutineListItem routine) {}
+        @Schema(description = "ID of the routine used, null if none")
+        UUID routineId,
+
+        @Schema(description = "Name of the routine used, null if none")
+        String routineName) {}
