@@ -43,8 +43,12 @@ public class UserAchievement extends BaseEntity {
 
     /**
      * The achievement this state belongs to.
+     *
+     * <p>Eager on purpose: the achievement state is read together with the
+     * definition it belongs to, and a GraalVM native image cannot generate the
+     * Hibernate proxy that a lazy to-one needs.
      */
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "achievement_definition_id", nullable = false, updatable = false)
     private AchievementDefinition definition;
 
