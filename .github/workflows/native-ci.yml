@@ -34,6 +34,11 @@ jobs:
           distribution: "graalvm"
           github-token: ${{ secrets.GITHUB_TOKEN }}
           cache: "gradle"
+          # The GraalVM for JDK does not bundle native-image, and it has no gu
+          # tool to install it. Without this component the native build fails
+          # with "The 'gu' tool was not available at the selected GraalVM home".
+          components: "native-image"
+          native-image-job-reports: "true"
 
       - name: Install libvips
         run: sudo apt-get update && sudo apt-get install -y libvips-tools
