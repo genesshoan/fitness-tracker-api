@@ -11,8 +11,21 @@ permissions:
   packages: write
 
 jobs:
+  validate:
+    name: Validate release ref
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Require a version tag
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
+            echo "::error::A release needs a version tag such as v1.2.3. The selected ref is a ${GITHUB_REF_TYPE}."
+            exit 1
+          fi
+
   docker:
     name: Image (${{ matrix.variant }})
+    needs: validate
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -20,10 +33,10 @@ jobs:
         include:
           - variant: jvm
             dockerfile: Dockerfile
-            suffix: ""
+            prefix: ""
           - variant: native
             dockerfile: Dockerfile.native
-            suffix: "-native"
+            prefix: "native-"
 
     steps:
       - name: Check out code
@@ -46,7 +59,7 @@ jobs:
           images: ghcr.io/${{ github.repository_owner }}/fitness-tracker-api
           flavor: |
             latest=false
-            suffix=${{ matrix.suffix }}
+            prefix=${{ matrix.prefix }}
           tags: |
             type=semver,pattern={{version}}
             type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
