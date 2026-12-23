@@ -6,6 +6,7 @@ import java.io.IOException;
 import org.springframework.stereotype.Component;
 
 import dev.genesshoan.fitnesstrackerapi.common.error.exception.ImageProcessingException;
+import dev.genesshoan.fitnesstrackerapi.common.error.exception.ImageToolException;
 import dev.genesshoan.fitnesstrackerapi.common.image.ImageDimensions;
 import dev.genesshoan.fitnesstrackerapi.common.image.VipsCli;
 import dev.genesshoan.fitnesstrackerapi.user.application.exception.InvalidProfilePictureException;
@@ -97,11 +98,15 @@ public class ProfilePictureValidator {
      *
      * @param content the raw content of the uploaded file
      * @throws InvalidProfilePictureException if the image format is unsupported or dimensions are invalid
+     * @throws ProfilePictureProcessingException if the image tool cannot run
      */
     private void validateDimensions(byte[] content) {
         ImageDimensions dimensions;
         try {
             dimensions = vips.readDimensions(content);
+        } catch (ImageToolException e) {
+            // The image tool failed, not the image: that is a server error.
+            throw new ProfilePictureProcessingException("The image tool could not read the image", e);
         } catch (ImageProcessingException e) {
             throw new InvalidProfilePictureException("Unsupported or corrupt image", e);
         }
