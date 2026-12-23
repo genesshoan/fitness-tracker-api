@@ -63,4 +63,15 @@ jobs:
             sleep 2
           done
           curl --fail http://localhost:8080/actuator/health
-          # curl --fail http://localhost:8080/api/algo
+          # The health endpoint does not touch the workout queries, so the smoke
+          # test signs in and lists the sessions as well: that is the path that
+          # a native image breaks when Hibernate cannot create a proxy.
+          PGPASSWORD=test psql -h localhost -U test -d test <<'SQL'
+            INSERT INTO users (username, email, password_hash, role, email_verified, timezone)
+            VALUES ('smoke', 'smoke@test.local', '$2a$10$1sBUetxoODrCHpif9z7yOuMQZ0ilAkhVFcnssswehjp9xng85DCIu', 'USER', true, 'UTC');
+          SQL
+          TOKEN=$(curl --fail -X POST http://localhost:8080/api/v1/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"smoke@test.local","password":"Smoke1234!"}' \
+            | python3 -c 'import sys,json; print(json.load(sys.stdin)["accessToken"])')
+          curl --fail -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/sessions
