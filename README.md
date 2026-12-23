@@ -80,6 +80,8 @@ The test suite includes unit tests for calculations and services, repository tes
 - Docker and Docker Compose
 - Git
 
+Compiling the native executable needs [GraalVM](https://graalvm.com/) 25 with `native-image`, which a standard JDK does not ship. Point `JAVA_HOME` at the GraalVM installation, or set `GRAALVM_HOME`, and the `nativeCompile` and `nativeTest` tasks use it. A standard JDK 25 is enough to run the application on the JVM.
+
 ### Configure the database
 
 Copy the example environment file and adjust credentials if needed:
@@ -101,7 +103,7 @@ The API starts with the `dev` profile when `SPRING_PROFILES_ACTIVE=dev` is loade
 
 ### Run as a native image
 
-The API can also be compiled to a GraalVM native executable:
+The API can also be compiled to a GraalVM native executable, which needs GraalVM 25 with `native-image` (see the prerequisites above):
 
 ```bash
 ./gradlew nativeCompile
