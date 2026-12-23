@@ -102,6 +102,11 @@ graalvmNative {
         main {
             classpath(sourceSets.main.output)
         }
+        test {
+            // The plain jar of the main source set is not built, so the test
+            // binary has to get the compiled classes of both source sets.
+            classpath(sourceSets.main.output, sourceSets.test.output)
+        }
     }
 }
 
