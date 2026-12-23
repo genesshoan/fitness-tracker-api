@@ -91,17 +91,14 @@ public class ProgressRecordServiceTest {
         void shouldCreateAProgressRecordSuccessfully() {
             when(progressRecordMapper.toEntity(request)).thenReturn(progressRecord);
 
-            when(userRepository.getReferenceById(USER_ID)).thenReturn(user);
-
             when(progressRecordMapper.toResponse(progressRecord)).thenReturn(response);
 
             ProgressRecordResponse result = progressRecordService.createProgressRecord(USER_ID, request);
 
             assertThat(result).isSameAs(response);
-            assertThat(progressRecord.getUser()).isSameAs(user);
+            assertThat(progressRecord.getUserId()).isEqualTo(USER_ID);
 
             verify(progressRecordMapper).toEntity(request);
-            verify(userRepository).getReferenceById(USER_ID);
             verify(progressRecordRepository).save(progressRecord);
             verify(progressRecordMapper).toResponse(progressRecord);
         }
@@ -110,7 +107,6 @@ public class ProgressRecordServiceTest {
         @DisplayName("Should throw when progress record already exists for date")
         void shouldThrowWhenProgressRecordAlreadyExists() {
             when(progressRecordMapper.toEntity(request)).thenReturn(progressRecord);
-            when(userRepository.getReferenceById(USER_ID)).thenReturn(user);
 
             when(progressRecordRepository.save(progressRecord))
                     .thenThrow(new DataIntegrityViolationException("duplicate key"));
