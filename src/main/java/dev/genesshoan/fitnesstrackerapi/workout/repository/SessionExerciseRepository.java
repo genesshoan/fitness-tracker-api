@@ -21,6 +21,7 @@ public interface SessionExerciseRepository extends JpaRepository<SessionExercise
         SELECT se
         FROM SessionExercise se
         JOIN FETCH se.workoutSession ws
+        JOIN FETCH se.exercise
         WHERE se.id = :id
             AND ws.id = :workoutSessionId
             AND ws.userId = :userId
@@ -33,6 +34,7 @@ public interface SessionExerciseRepository extends JpaRepository<SessionExercise
         SELECT se
         FROM SessionExercise se
         JOIN FETCH se.workoutSession ws
+        JOIN FETCH se.exercise
         JOIN FETCH se.sets
         WHERE se.id = :id
             AND ws.id = :workoutSessionId
