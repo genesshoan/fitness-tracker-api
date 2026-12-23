@@ -1,5 +1,9 @@
 # Business Rules and Calculation Semantics
 
+## Native Image Constraint
+
+The definition of an unlocked achievement is eager. The achievement state is read together with the definition it belongs to, and a GraalVM native image cannot generate the Hibernate proxy that a lazy to-one needs.
+
 ## Completed Data
 
 - Only completed sets can set a personal record.
