@@ -75,13 +75,26 @@ public class RoutineExercise {
     @Column(columnDefinition = "TEXT")
     private String notes;
 
-    /** The routine containing this exercise assignment. */
-    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    /**
+     * The routine containing this exercise assignment.
+     *
+     * <p>Eager on purpose: a GraalVM native image cannot generate the Hibernate
+     * proxy that a lazy to-one needs, so a lazy association fails as soon as
+     * the row that holds the foreign key is read.
+     */
+    @ManyToOne(optional = false, fetch = FetchType.EAGER)
     @JoinColumn(name = "routine_id")
     private Routine routine;
 
-    /** The catalog exercise referenced by this assignment. */
-    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    /**
+     * The catalog exercise referenced by this assignment.
+     *
+     * <p>Eager on purpose: the routine detail and the workout session built
+     * from a routine both read the catalog exercise of every assignment, and a
+     * native image cannot generate the Hibernate proxy that a lazy to-one
+     * needs.
+     */
+    @ManyToOne(optional = false, fetch = FetchType.EAGER)
     @JoinColumn(name = "exercise_id")
     private Exercise exercise;
 
