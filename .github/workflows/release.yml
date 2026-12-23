@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - "v*.*.*"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -11,8 +12,18 @@ permissions:
 
 jobs:
   docker:
-    name: Build, publish, and release
+    name: Image (${{ matrix.variant }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: jvm
+            dockerfile: Dockerfile
+            suffix: ""
+          - variant: native
+            dockerfile: Dockerfile.native
+            suffix: "-native"
 
     steps:
       - name: Check out code
@@ -33,24 +44,41 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository_owner }}/fitness-tracker-api
+          flavor: |
+            latest=false
+            suffix=${{ matrix.suffix }}
           tags: |
-            type=ref,event=tag
-            type=raw,value=latest
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
             type=sha
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
         with:
           context: .
+          file: ${{ matrix.dockerfile }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             APP_VERSION=${{ github.ref_name }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.variant }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.variant }}
+
+  release:
+    name: GitHub Release
+    needs: docker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${GITHUB_REF_NAME}" --verify-tag --generate-notes
+        run: |
+          FLAGS="--verify-tag --generate-notes"
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
+            FLAGS="$FLAGS --prerelease"
+          fi
+          gh release create "${GITHUB_REF_NAME}" $FLAGS

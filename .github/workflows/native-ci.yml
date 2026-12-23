@@ -1,0 +1,66 @@
+name: Native CI
+
+on:
+  workflow_dispatch:
+
+jobs:
+  native:
+    name: Native tests & smoke test
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: test
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up GraalVM
+        uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: "25"
+          distribution: "graalvm"
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          cache: "gradle"
+
+      - name: Install libvips
+        run: sudo apt-get update && sudo apt-get install -y libvips-tools
+
+      - name: Grant execute permission to gradlew
+        run: chmod +x gradlew
+
+      - name: Run tests on the native binary
+        run: ./gradlew nativeTest
+        env:
+          MAIL_HOST: localhost
+
+      - name: Compile native executable
+        run: ./gradlew nativeCompile
+
+      - name: Smoke test
+        env:
+          MAIL_HOST: localhost
+          SPRING_PROFILES_ACTIVE: test
+          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/test
+          SPRING_DATASOURCE_USERNAME: test
+          SPRING_DATASOURCE_PASSWORD: test
+        run: |
+          ./build/native/nativeCompile/fitness-tracker-api &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:8080/actuator/health && break
+            sleep 2
+          done
+          curl --fail http://localhost:8080/actuator/health
+          # curl --fail http://localhost:8080/api/algo

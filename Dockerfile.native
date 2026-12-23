@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1
+FROM ghcr.io/graalvm/native-image-community:25 AS build
+WORKDIR /source
+# Resolve the dependencies first: a change in the sources does not invalidate this layer.
+COPY gradlew settings.gradle build.gradle ./
+COPY gradle gradle
+RUN --mount=type=cache,target=/root/.gradle \
+    ./gradlew --no-daemon --console=plain dependencies --configuration runtimeClasspath || true
+COPY src/ src/
+# The AOT processing resolves the placeholders of the configuration, the mail host included.
+ENV MAIL_HOST=localhost
+RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon nativeCompile -x test
+
+# The executable does not need a JVM: it only needs glibc and libvips, which processes the
+# profile pictures.
+FROM debian:bookworm-slim
+ARG APP_VERSION=0.0.1-SNAPSHOT
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libvips-tools \
+    && rm -rf /var/lib/apt/lists/* \
+    && addgroup --system app && adduser --system --ingroup app --no-create-home --shell /usr/sbin/nologin app
+WORKDIR /app
+COPY --from=build --chown=app:app /source/build/native/nativeCompile/fitness-tracker-api ./fitness-tracker-api
+LABEL version="${APP_VERSION}"
+EXPOSE 8080
+USER app
+ENTRYPOINT ["/app/fitness-tracker-api"]
