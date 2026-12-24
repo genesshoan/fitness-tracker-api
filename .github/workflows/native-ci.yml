@@ -8,13 +8,10 @@ jobs:
     name: Native tests & smoke test
     runs-on: ubuntu-latest
     env:
-      # The AOT processing resolves the configuration placeholders, the mail host
-      # included. The rest of them are resolved when the image runs.
       MAIL_HOST: localhost
 
     services:
       postgres:
-        # The migrations use uuidv7(), which Postgres provides since 18.
         image: postgres:18-alpine
         env:
           POSTGRES_DB: test
@@ -39,9 +36,6 @@ jobs:
           distribution: "graalvm"
           github-token: ${{ secrets.GITHUB_TOKEN }}
           cache: "gradle"
-          # The GraalVM for JDK does not bundle native-image, and it has no gu
-          # tool to install it. Without this component the native build fails
-          # with "The 'gu' tool was not available at the selected GraalVM home".
           components: "native-image"
           native-image-job-reports: "true"
 
